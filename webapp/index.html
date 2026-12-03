@@ -477,8 +477,9 @@ async function saveAndSync() {
 
 async function pushScreenToEsp() {
   if (!connected) return toast("Hãy bấm Kết nối ESP32 trước!");
+  await api("/api/home", "POST", cfg.home);
   await api("/api/nav", "POST", { sc: previewMode, a: selectedApp });
-  toast("📺 Đã chuyển màn hình ESP32 theo bản xem trước!");
+  toast("📺 Đã đẩy giao diện & Theme lên ESP32!");
 }
 
 async function startCalibration() {
@@ -539,14 +540,30 @@ function updateBtnField(bIdx, k, v) {
   renderPreview();
 }
 
+let homeSyncTimer = null;
+function scheduleHomeSync() {
+  clearTimeout(homeSyncTimer);
+  homeSyncTimer = setTimeout(async () => {
+    const res = await api("/api/home", "POST", cfg.home);
+    if (res.synced) toast("🎨 Đã cập nhật Theme & Màn hình chính lên ESP32!");
+  }, 150);
+}
+
 function updateHomeField(k, v) {
   cfg.home[k] = v;
+  if (k === "theme" && cfg.home.syncBg) {
+    // When picking a solid color theme, automatically switch off wallpaper sync so the theme shows immediately
+    cfg.home.syncBg = false;
+    document.getElementById("syncBgSwitch").checked = false;
+  }
   renderPreview();
+  scheduleHomeSync();
 }
 
 function toggleWidget(k, checked) {
   cfg.home.widgets[k] = checked;
   renderPreview();
+  scheduleHomeSync();
 }
 
 function captureHotkey(inputEl, bIdx) {

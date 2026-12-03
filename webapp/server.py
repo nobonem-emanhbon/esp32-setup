@@ -585,7 +585,7 @@ class SerialBridge:
                 add_log(f"Mất kết nối Serial: {e}", "err")
                 return False
 
-    def sync_full_config(self, cfg: dict):
+    def sync_home_only(self, cfg: dict):
         if not self.connected:
             return False
         h = cfg["home"]
@@ -599,7 +599,7 @@ class SerialBridge:
             (1 if w.get("time") else 0) << 5 |
             (1 if w.get("cat") else 0) << 6
         )
-        self.send_json({
+        ok = self.send_json({
             "t": "home",
             "th": int(h.get("theme", 0)),
             "to": int(h.get("idleSec", 30)),
@@ -608,31 +608,45 @@ class SerialBridge:
             "tf": int(h.get("touchFlip", 0)),
             "m": mask
         })
-        time.sleep(0.06)
-        for i, a in enumerate(cfg["apps"][:6]):
-            self.send_json({
-                "t": "app",
-                "i": i,
-                "e": 1 if a.get("enabled") else 0,
-                "n": str(a.get("name", ""))[:13],
-                "ic": str(a.get("icon", "+"))[:3],
-                "c": a.get("color", "#334155")
-            })
-            time.sleep(0.04)
-            for b_idx, b in enumerate(a.get("btns", [])[:6]):
+        if ok:
+            add_log(f"🎨 Đã đồng bộ ngay Màn hình chính (Theme #{h.get('theme', 0)}, Idle {h.get('idleSec', 30)}s)", "ok")
+        return ok
+
+    def sync_full_config(self, cfg: dict):
+        if not self.connected:
+            return False
+        self.bg_busy = True
+        try:
+            self.sync_home_only(cfg)
+            time.sleep(0.12)
+            for i, a in enumerate(cfg["apps"][:6]):
                 self.send_json({
-                    "t": "btn",
-                    "a": i,
-                    "b": b_idx,
-                    "e": 1 if b.get("enabled") else 0,
-                    "tg": 1 if b.get("toggleable") else 0,
-                    "n": str(b.get("label", ""))[:13],
-                    "s": str(b.get("sub", ""))[:13],
-                    "c": b.get("color", "#1E293B")
+                    "t": "app",
+                    "i": i,
+                    "e": 1 if a.get("enabled") else 0,
+                    "n": str(a.get("name", ""))[:13],
+                    "ic": str(a.get("icon", "+"))[:3],
+                    "c": a.get("color", "#334155")
                 })
-                time.sleep(0.025)
-        add_log("Đã đồng bộ toàn bộ cấu hình (Home + 6 Apps + 36 nút) xuống ESP32 Flash!", "ok")
-        return True
+                time.sleep(0.03)
+                for b_idx, b in enumerate(a.get("btns", [])[:6]):
+                    self.send_json({
+                        "t": "btn",
+                        "a": i,
+                        "b": b_idx,
+                        "e": 1 if b.get("enabled") else 0,
+                        "tg": 1 if b.get("toggleable") else 0,
+                        "n": str(b.get("label", ""))[:13],
+                        "s": str(b.get("sub", ""))[:13],
+                        "c": b.get("color", "#1E293B")
+                    })
+                    time.sleep(0.02)
+            time.sleep(0.05)
+            self.send_json({"t": "save"})
+            add_log("Đã đồng bộ toàn bộ cấu hình (Home + 6 Apps + 36 nút) xuống ESP32 Flash!", "ok")
+            return True
+        finally:
+            self.bg_busy = False
 
     def push_wallpaper(self, jpeg_bytes: bytes):
         if not self.connected or not jpeg_bytes:
@@ -749,6 +763,21 @@ def api_config():
     synced = False
     if bridge.connected:
         synced = bridge.sync_full_config(config)
+    return jsonify({"ok": True, "synced": synced})
+
+@app.route("/api/home", methods=["POST"])
+def api_home():
+    data = request.json or {}
+    with config_lock:
+        config["home"].update(data)
+        save_config(config)
+        cfg_copy = json.loads(json.dumps(config))
+    synced = False
+    if bridge.connected:
+        if not cfg_copy["home"].get("syncBg", False):
+            bridge.send_json({"t": "bgoff"})
+            time.sleep(0.04)
+        synced = bridge.sync_home_only(cfg_copy)
     return jsonify({"ok": True, "synced": synced})
 
 @app.route("/api/sync", methods=["POST"])

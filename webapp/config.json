@@ -398,7 +398,7 @@
       "ram": true,
       "time": true
     },
-    "syncBg": true
+    "syncBg": false
   },
   "port": "COM4"
 }

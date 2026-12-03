@@ -847,7 +847,6 @@ void processSerialLine(const String &line) {
       strncpy(apps[i].name, doc["n"] | "", 13); apps[i].name[13] = '\0';
       strncpy(apps[i].icon, doc["ic"] | "+", 3); apps[i].icon[3] = '\0';
       apps[i].color = hexTo565(doc["c"] | "#334155");
-      saveConfigToFlash();
       if (curScreen == SCREEN_APPS) drawAppTile(i, false);
       Serial.printf("{\"t\":\"ack\",\"what\":\"app\",\"i\":%d}\n", i);
     }
@@ -863,10 +862,17 @@ void processSerialLine(const String &line) {
       strncpy(apps[a].btns[b].label, doc["n"] | "", 13); apps[a].btns[b].label[13] = '\0';
       strncpy(apps[a].btns[b].sub,   doc["s"] | "", 13); apps[a].btns[b].sub[13] = '\0';
       apps[a].btns[b].color = hexTo565(doc["c"] | "#1E293B");
-      saveConfigToFlash();
       if (curScreen == SCREEN_ACTIONS && activeApp == a) drawActionTile(a, b, false);
       Serial.printf("{\"t\":\"ack\",\"what\":\"btn\",\"a\":%d,\"b\":%d}\n", a, b);
     }
+    return;
+  }
+
+  if (strcmp(type, "save") == 0) {
+    saveConfigToFlash();
+    homeStaticDrawn = false;
+    switchScreen(curScreen);
+    Serial.println("{\"t\":\"ack\",\"what\":\"save\"}");
     return;
   }
 
@@ -985,6 +991,7 @@ void handleTouch(int tx, int ty) {
 
 // ---------------- Setup & Loop ----------------
 void setup() {
+  Serial.setRxBufferSize(4096);
   Serial.begin(115200);
   delay(200);
 
@@ -1001,9 +1008,8 @@ void setup() {
   TJpgDec.setSwapBytes(true);
   TJpgDec.setCallback(tft_output);
 
-  // Init Display (ST7789 CYD 2-USB requires invertDisplay(true) for true deep colors)
+  // Init Display
   tft.init();
-  tft.invertDisplay(true);
   tft.setRotation(homeCfg.rotation);
   tft.fillScreen(TFT_BLACK);
 
