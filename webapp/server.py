@@ -369,12 +369,13 @@ def set_system_mic_mute(mute: bool):
         except Exception:
             pass
 
-# ---------------- Wallpaper Engine Sync (Web App Background Only) ----------------
+# ---------------- Wallpaper Engine Sync (Ultra-Light Static Cache for Web App) ----------------
 bg_state_lock = threading.Lock()
+last_we_cfg_mtime = 0.0
 last_we_key = ""
 bg_version = int(time.time())
 icon_version = int(time.time())
-we_cache = {"path": "", "kind": "image", "title": ""}
+we_cache = {"path": "", "kind": "image", "title": "", "bytes": b""}
 
 def get_main_display_wallpaper_path():
     """Fallback: detect Windows Main Display wallpaper."""
@@ -750,9 +751,15 @@ class SerialBridge:
             time.sleep(0.05)
             self.send_json({"t": "save"})
             add_log("Đã đồng bộ toàn bộ cấu hình (Home + 6 Apps + 36 nút) xuống ESP32 Flash!", "ok")
-            return True
         finally:
             self.bg_busy = False
+        if os.path.isfile(ICON_CACHE_PATH) and cfg.get("home", {}).get("widgets", {}).get("cat", False):
+            try:
+                with open(ICON_CACHE_PATH, "rb") as fp:
+                    self.push_custom_icon(fp.read())
+            except Exception:
+                pass
+        return True
 
     def push_wallpaper(self, jpeg_bytes: bytes):
         if not self.connected or not jpeg_bytes:
@@ -1038,28 +1045,44 @@ def api_icon_clear():
     bridge.clear_custom_icon()
     return jsonify({"ok": True, "hasIcon": False, "iconVer": icon_version})
 
-@app.route("/api/we/media")
-def api_we_media():
-    path, kind, title = detect_wallpaper_engine_main()
-    if path and os.path.isfile(path):
-        ext = os.path.splitext(path)[1].lower()
-        # Keep animated GIFs & videos streaming natively; auto-crop & downscale huge static images (>1920px)
-        if kind == "image" and ext in (".jpg", ".jpeg", ".png", ".webp", ".bmp") and HAS_PIL:
+def build_we_static_jpeg(path: str):
+    """Extract 1 crisp frame (even from animated GIF) & downscale to 1280x720 JPEG in RAM -> 0% browser CPU/GPU."""
+    if not path or not os.path.isfile(path) or not HAS_PIL:
+        return b""
+    try:
+        with Image.open(path) as im:
+            # For animated GIFs, seek to first frame and convert to static RGB
             try:
-                with Image.open(path) as im:
-                    im = ImageOps.exif_transpose(im)
-                    if im.width > 1920 or im.height > 1080:
-                        im = ImageOps.fit(im.convert("RGB"), (1920, 1080), method=Image.Resampling.LANCZOS)
-                        out = io.BytesIO()
-                        im.save(out, format="JPEG", quality=82, optimize=True)
-                        return Response(out.getvalue(), mimetype="image/jpeg", headers={"Cache-Control": "no-store"})
+                im.seek(0)
             except Exception:
                 pass
+            im = ImageOps.exif_transpose(im).convert("RGB")
+            im = ImageOps.fit(im, (1280, 720), method=Image.Resampling.LANCZOS)
+            # Pre-darken slightly so UI cards need zero heavy CSS backdrop-filter blur!
+            im = ImageEnhance.Brightness(im).enhance(0.55)
+            out = io.BytesIO()
+            im.save(out, format="JPEG", quality=78, optimize=True)
+            return out.getvalue()
+    except Exception:
+        return b""
+
+@app.route("/api/we/media")
+def api_we_media():
+    with bg_state_lock:
+        cached = we_cache.get("bytes", b"")
+    if cached:
+        return Response(cached, mimetype="image/jpeg", headers={"Cache-Control": "public, max-age=60"})
+
+    path, kind, title = detect_wallpaper_engine_main()
+    if path and os.path.isfile(path):
+        jpg = build_we_static_jpeg(path)
+        if jpg:
+            with bg_state_lock:
+                we_cache.update({"path": path, "kind": "image", "title": title, "bytes": jpg})
+            return Response(jpg, mimetype="image/jpeg", headers={"Cache-Control": "public, max-age=60"})
         mime, _ = mimetypes.guess_type(path)
-        if not mime:
-            mime = "video/mp4" if kind == "video" else "image/jpeg"
-        resp = send_file(path, mimetype=mime)
-        resp.headers["Cache-Control"] = "no-store"
+        resp = send_file(path, mimetype=mime or "image/jpeg")
+        resp.headers["Cache-Control"] = "public, max-age=60"
         return resp
     return ("Not found", 404)
 
@@ -1072,46 +1095,54 @@ def api_bg_toggle():
         config["home"]["syncBg"] = enabled
         save_config(config)
 
-    # Ensure ESP32 always uses clean theme background (no ESP32 wallpaper sync)
     if bridge.connected:
         bridge.send_json({"t": "bgoff"})
 
     if not enabled:
         add_log("🎨 Đã tắt đồng bộ hình nền Wallpaper Engine trên Web App.", "info")
-        return jsonify({"ok": True, "syncBg": False, "bgVer": bg_version, "we": we_cache})
+        return jsonify({"ok": True, "syncBg": False, "bgVer": bg_version, "we": {"kind": "image", "title": ""}})
 
     path, kind, title = detect_wallpaper_engine_main()
     if not path:
         return jsonify({"ok": False, "syncBg": False, "message": "Không tìm thấy Wallpaper Engine / hình nền PC"})
 
+    jpg = build_we_static_jpeg(path)
     with bg_state_lock:
-        we_cache.update({"path": path, "kind": kind, "title": title})
+        we_cache.update({"path": path, "kind": "image", "title": title, "bytes": jpg})
         last_we_key = f"{path}|{os.path.getmtime(path)}"
         bg_version = int(time.time())
 
-    add_log(f"🌌 Đã đồng bộ nền Web App với Wallpaper Engine: {title}", "ok")
-    return jsonify({"ok": True, "syncBg": True, "bgVer": bg_version, "we": dict(we_cache)})
+    add_log(f"🌌 Đã đồng bộ nền Web App (720p nhẹ 0% GPU) với Wallpaper Engine: {title}", "ok")
+    return jsonify({"ok": True, "syncBg": True, "bgVer": bg_version, "we": {"kind": "image", "title": title}})
 
 def wallpaper_watch_loop():
-    global last_we_key, bg_version
+    global last_we_cfg_mtime, last_we_key, bg_version
+    cfg_path = find_wallpaper_engine_config()
     while True:
-        time.sleep(3.0)
-        if (time.time() - last_ui_poll_ts) > 6.0:
+        time.sleep(5.0)
+        if (time.time() - last_ui_poll_ts) > 8.0:
             continue
         with config_lock:
             enabled = bool(config.get("home", {}).get("syncBg", False))
         if not enabled:
             continue
+        # Ultra-cheap stat check: only parse Wallpaper Engine config when mtime actually changes!
+        if cfg_path and os.path.isfile(cfg_path):
+            mt = os.path.getmtime(cfg_path)
+            if mt == last_we_cfg_mtime and last_we_key:
+                continue
+            last_we_cfg_mtime = mt
         path, kind, title = detect_wallpaper_engine_main()
         if not path or not os.path.isfile(path):
             continue
         key = f"{path}|{os.path.getmtime(path)}"
-        with bg_state_lock:
-            if key != last_we_key:
+        if key != last_we_key:
+            jpg = build_we_static_jpeg(path)
+            with bg_state_lock:
                 last_we_key = key
-                we_cache.update({"path": path, "kind": kind, "title": title})
+                we_cache.update({"path": path, "kind": "image", "title": title, "bytes": jpg})
                 bg_version = int(time.time())
-                add_log(f"🌌 Wallpaper Engine đổi nền mới: {title}", "info")
+            add_log(f"🌌 Wallpaper Engine đổi nền mới: {title}", "info")
 
 @app.route("/api/startup", methods=["POST"])
 def api_startup():
@@ -1147,7 +1178,7 @@ def api_status():
         "mic": get_mic_status(),
         "syncBg": sync_bg,
         "bgVer": bg_version,
-        "we": dict(we_cache),
+        "we": {"kind": "image", "title": we_cache.get("title", "")},
         "hasIcon": os.path.isfile(ICON_CACHE_PATH),
         "iconVer": icon_version,
         "startup": get_startup_enabled(),

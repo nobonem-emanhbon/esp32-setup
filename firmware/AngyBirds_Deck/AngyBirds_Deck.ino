@@ -742,7 +742,7 @@ void processSerialLine(const String &line) {
   const char* type = doc["t"] | "";
 
   if (strcmp(type, "ping") == 0) {
-    Serial.println("{\"t\":\"pong\",\"fw\":\"AngyBirds-1.0\"}");
+    Serial.println("{\"t\":\"pong\",\"fw\":\"AngyBirds-2.0\"}");
     return;
   }
 
@@ -1021,7 +1021,7 @@ void setup() {
 
   lastActivityMs = millis();
   switchScreen(SCREEN_APPS);
-  Serial.println("{\"t\":\"ready\",\"fw\":\"AngyBirds-1.0\"}");
+  Serial.println("{\"t\":\"ready\",\"fw\":\"AngyBirds-2.0\"}");
 }
 
 void loop() {

@@ -34,15 +34,15 @@
   }
   body.we-active #weBgLayer, body.we-active #weBgOverlay { display: block; }
   body.we-active header {
-    background: rgba(15, 23, 42, 0.72); backdrop-filter: blur(14px);
+    background: rgba(11, 17, 32, 0.84);
     border-bottom-color: rgba(148, 163, 184, 0.25);
   }
   body.we-active .card {
-    background: rgba(15, 23, 42, 0.72); backdrop-filter: blur(14px);
+    background: rgba(13, 20, 36, 0.82);
     border-color: rgba(148, 163, 184, 0.25);
   }
   body.we-active .switch-row, body.we-active .btn-editor, body.we-active .toggle-card {
-    background: rgba(24, 35, 58, 0.72);
+    background: rgba(20, 30, 52, 0.82);
   }
 
   header {
@@ -756,7 +756,7 @@ async function init() {
   if (typeof st.hasIcon === "boolean") { hasCustomIcon = st.hasIcon; iconVer = st.iconVer || iconVer; }
   if (cfg.home.syncBg) applyWallpaperEngineBg(true, weMeta, bgVer);
   renderAll();
-  setInterval(pollStatus, 1000);
+  setInterval(pollStatus, 1500);
 }
 
 async function refreshPorts() {
@@ -824,17 +824,22 @@ async function uploadCustomIcon(inputEl) {
   if (!inputEl.files || !inputEl.files.length) return;
   const fd = new FormData();
   fd.append("file", inputEl.files[0]);
-  const res = await fetch("/api/icon/upload", { method: "POST", body: fd }).then(r => r.json());
-  inputEl.value = "";
-  if (res.ok) {
-    hasCustomIcon = true;
-    iconVer = res.iconVer || Date.now();
-    cfg.home.widgets.cat = true;
-    renderHomeEditor();
-    renderPreview();
-    toast(`✅ Auto-Crop & Downscale: ${res.orig || ''} → 82×66 (${res.kb || ''} KB)`);
-  } else {
-    toast("❌ " + (res.message || "Error"));
+  try {
+    const res = await fetch("/api/icon/upload", { method: "POST", body: fd }).then(r => r.json());
+    inputEl.value = "";
+    if (res.ok) {
+      hasCustomIcon = true;
+      iconVer = res.iconVer || Date.now();
+      cfg.home.widgets.cat = true;
+      renderHomeEditor();
+      renderPreview();
+      toast(`✅ Auto-Crop & Downscale: ${res.orig || ''} → 82×66 (${res.kb || ''} KB)`);
+    } else {
+      toast("❌ " + (res.message || "Error"));
+    }
+  } catch (e) {
+    inputEl.value = "";
+    toast("❌ AngyBirds_Studio.exe chưa chạy!");
   }
 }
 
@@ -1069,29 +1074,29 @@ function renderPreview() {
       <div class="lcd-home theme-${cfg.home.theme}">
         <div class="h-row1">
           <div class="h-box ${w.cpu ? '' : 'hidden'}">
-            <div class="h-top"><span>CPU</span><span class="h-acc">${s.cp}%</span></div>
-            <div class="h-bar"><div style="width:${s.cp}%"></div></div>
+            <div class="h-top"><span>CPU</span><span id="pvCp" class="h-acc">${s.cp}%</span></div>
+            <div class="h-bar"><div id="pvCpBar" style="width:${s.cp}%"></div></div>
             <div class="h-metrics">
-              <div><span class="h-lbl">TEMP</span>${Math.round(s.ct)}°C</div>
-              <div><span class="h-lbl">POWER</span>${Number(s.cw).toFixed(1)}W</div>
+              <div><span class="h-lbl">TEMP</span><span id="pvCt">${Math.round(s.ct)}°C</span></div>
+              <div><span class="h-lbl">POWER</span><span id="pvCw">${Number(s.cw).toFixed(1)}W</span></div>
             </div>
           </div>
           <div class="h-box ${w.gpu ? '' : 'hidden'}">
-            <div class="h-top"><span>GPU</span><span class="h-acc">${s.gp}%</span></div>
-            <div class="h-bar"><div style="width:${s.gp}%"></div></div>
+            <div class="h-top"><span>GPU</span><span id="pvGp" class="h-acc">${s.gp}%</span></div>
+            <div class="h-bar"><div id="pvGpBar" style="width:${s.gp}%"></div></div>
             <div class="h-metrics">
-              <div><span class="h-lbl">TEMP</span>${Math.round(s.gt)}°C</div>
-              <div><span class="h-lbl">POWER</span>${Number(s.gw).toFixed(1)}W</div>
+              <div><span class="h-lbl">TEMP</span><span id="pvGt">${Math.round(s.gt)}°C</span></div>
+              <div><span class="h-lbl">POWER</span><span id="pvGw">${Number(s.gw).toFixed(1)}W</span></div>
             </div>
           </div>
         </div>
         <div class="h-row2 ${w.cat ? '' : 'no-cat'}">
           <div class="h-box ${w.ram ? '' : 'hidden'}">
-            <div class="h-top"><span>RAM</span><span class="h-acc">${ramPct}%</span></div>
-            <div class="h-bar"><div style="width:${ramPct}%"></div></div>
+            <div class="h-top"><span>RAM</span><span id="pvRp" class="h-acc">${ramPct}%</span></div>
+            <div class="h-bar"><div id="pvRpBar" style="width:${ramPct}%"></div></div>
             <div class="h-metrics">
-              <div><span class="h-lbl">Total</span>${Number(s.rt).toFixed(1)} GB</div>
-              <div><span class="h-lbl">Used</span><span class="h-acc">${Number(s.ru).toFixed(1)} GB</span></div>
+              <div><span class="h-lbl">Total</span><span id="pvRt">${Number(s.rt).toFixed(1)} GB</span></div>
+              <div><span class="h-lbl">Used</span><span id="pvRu" class="h-acc">${Number(s.ru).toFixed(1)} GB</span></div>
             </div>
           </div>
           ${w.cat ? `
@@ -1105,18 +1110,18 @@ function renderPreview() {
         <div class="h-row3">
           <div class="h-box ${w.drive ? '' : 'hidden'}">
             <div class="h-top"><span>DRIVE C:</span></div>
-            <div class="h-acc" style="font-size:12px;">${s.dc}% used</div>
-            <div class="h-bar"><div style="width:${s.dc}%"></div></div>
+            <div id="pvDc" class="h-acc" style="font-size:12px;">${s.dc}% used</div>
+            <div class="h-bar"><div id="pvDcBar" style="width:${s.dc}%"></div></div>
           </div>
           <div class="h-box ${w.net ? '' : 'hidden'}">
             <div class="h-top"><span>NETWORK</span></div>
-            <div style="font-size:10px;display:flex;justify-content:space-between;"><span class="h-lbl">UP</span><b>${s.nu} kB/s</b></div>
-            <div style="font-size:10px;display:flex;justify-content:space-between;"><span class="h-lbl">DN</span><b class="h-acc">${s.nd} kB/s</b></div>
+            <div style="font-size:10px;display:flex;justify-content:space-between;"><span class="h-lbl">UP</span><b id="pvNu">${s.nu} kB/s</b></div>
+            <div style="font-size:10px;display:flex;justify-content:space-between;"><span class="h-lbl">DN</span><b id="pvNd" class="h-acc">${s.nd} kB/s</b></div>
           </div>
           <div class="h-box ${w.time ? '' : 'hidden'}" style="align-items:center;text-align:center;">
             <span class="h-lbl">TIME</span>
-            <div class="h-acc" style="font-size:14px;">${s.tm}</div>
-            <div style="font-size:9px;color:var(--lmut);">${s.dt}</div>
+            <div id="pvTm" class="h-acc" style="font-size:14px;">${s.tm}</div>
+            <div id="pvDt" style="font-size:9px;color:var(--lmut);">${s.dt}</div>
           </div>
         </div>
       </div>
@@ -1168,7 +1173,25 @@ function renderPreview() {
   `;
 }
 
+function updateHomePreviewValues() {
+  const s = liveStats;
+  const ramPct = s.rt > 0 ? Math.round((s.ru / s.rt) * 100) : 0;
+  const txt = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+  const bar = (id, v) => { const e = document.getElementById(id); if (e) e.style.width = Math.min(100, Math.max(0, v)) + "%"; };
+  txt("pvCp", s.cp + "%"); bar("pvCpBar", s.cp);
+  txt("pvCt", Math.round(s.ct) + "°C"); txt("pvCw", Number(s.cw).toFixed(1) + "W");
+  txt("pvGp", s.gp + "%"); bar("pvGpBar", s.gp);
+  txt("pvGt", Math.round(s.gt) + "°C"); txt("pvGw", Number(s.gw).toFixed(1) + "W");
+  txt("pvRp", ramPct + "%"); bar("pvRpBar", ramPct);
+  txt("pvRt", Number(s.rt).toFixed(1) + " GB"); txt("pvRu", Number(s.ru).toFixed(1) + " GB");
+  txt("pvDc", s.dc + "% used"); bar("pvDcBar", s.dc);
+  txt("pvNu", s.nu + " kB/s"); txt("pvNd", s.nd + " kB/s");
+  txt("pvTm", s.tm); txt("pvDt", s.dt);
+}
+
+let lastLogSig = "";
 async function pollStatus() {
+  if (document.hidden) return;
   try {
     const data = await api("/api/status");
     liveStats = data.stats;
@@ -1181,13 +1204,17 @@ async function pollStatus() {
       weMeta = data.we || weMeta;
       applyWallpaperEngineBg(true, weMeta, bgVer);
     }
-    let needRedraw = (previewMode === 0);
+    let needFullRedraw = false;
     if (typeof data.hasIcon === "boolean" && (data.hasIcon !== hasCustomIcon || data.iconVer !== iconVer)) {
       hasCustomIcon = data.hasIcon;
       iconVer = data.iconVer || iconVer;
-      needRedraw = true;
+      needFullRedraw = true;
     }
-    if (needRedraw) renderPreview();
+    if (needFullRedraw) {
+      renderPreview();
+    } else if (previewMode === 0) {
+      updateHomePreviewValues();
+    }
 
     if (data.mic) {
       const m = data.mic;
@@ -1215,10 +1242,14 @@ async function pollStatus() {
       }
     }
 
-    const lb = document.getElementById("logBox");
-    lb.innerHTML = data.logs.map(l =>
-      `<div class="log-item log-${l.level}">[${l.time}] ${l.msg}</div>`
-    ).join("");
+    const sig = data.logs.length ? (data.logs[0].time + data.logs[0].msg) : "";
+    if (sig !== lastLogSig) {
+      lastLogSig = sig;
+      const lb = document.getElementById("logBox");
+      lb.innerHTML = data.logs.map(l =>
+        `<div class="log-item log-${l.level}">[${l.time}] ${l.msg}</div>`
+      ).join("");
+    }
   } catch (e) {}
 }
 
