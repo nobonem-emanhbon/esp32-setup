@@ -671,6 +671,7 @@ class SerialBridge:
                 self.ser = None
             was = self.connected
             self.connected = False
+            self._icon_pushed = False
         if was and manual:
             add_log("Đã ngắt kết nối cổng COM (sẵn sàng để nạp code trên Arduino IDE)", "warn")
 
@@ -857,7 +858,21 @@ class SerialBridge:
             self.esp_screen = int(msg.get("sc", 1))
             self.esp_app = int(msg.get("app", 0))
         elif t in ("ready", "pong"):
-            add_log(f"ESP32 phản hồi: {msg.get('fw', 'OK')}", "ok")
+            fw = msg.get("fw", "OK")
+            add_log(f"ESP32 phản hồi: {fw}", "ok")
+            if "2.0" in str(fw) and os.path.isfile(ICON_CACHE_PATH) and not getattr(self, "_icon_pushed", False):
+                with config_lock:
+                    show_ic = bool(config.get("home", {}).get("widgets", {}).get("cat", False))
+                if show_ic:
+                    self._icon_pushed = True
+                    def _push_ic():
+                        time.sleep(0.4)
+                        try:
+                            with open(ICON_CACHE_PATH, "rb") as fp:
+                                self.push_custom_icon(fp.read())
+                        except Exception:
+                            pass
+                    threading.Thread(target=_push_ic, daemon=True).start()
         elif t == "calok":
             add_log(f"🎯 Đã lưu cân chỉnh cảm ứng: X({msg.get('x0')}..{msg.get('x1')}), Y({msg.get('y0')}..{msg.get('y1')})", "ok")
         elif t == "tch":
