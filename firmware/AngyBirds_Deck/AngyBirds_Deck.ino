@@ -258,12 +258,12 @@ void initDefaults() {
   strcpy(apps[0].name, "Discord");
   strcpy(apps[0].icon, "DC");
   apps[0].color = hexTo565("#5865F2");
-  setBtn(0, 0, true, "Mic",     "Mute",     "#ED4245", true);
-  setBtn(0, 1, true, "Cam",     "Video",    "#5865F2", true);
-  setBtn(0, 2, true, "Deafen",  "Audio",    "#F59E0B", true);
-  setBtn(0, 3, true, "Share 1", "Screen 1", "#10B981", true);
-  setBtn(0, 4, true, "Share 2", "Screen 2", "#0EA5E9", true);
-  setBtn(0, 5, true, "Krisp",   "Noise",    "#8B5CF6", true);
+  setBtn(0, 0, true, "Mic",      "Shift+M",    "#ED4245", true);
+  setBtn(0, 1, true, "Cam",      "Ctrl+Alt+C", "#5865F2", true);
+  setBtn(0, 2, true, "Deafen",   "Shift+D",    "#F59E0B", true);
+  setBtn(0, 3, true, "Read Ch",  "Esc",        "#10B981", false);
+  setBtn(0, 4, true, "Read All", "Shift+Esc",  "#0EA5E9", false);
+  setBtn(0, 5, true, "Unread",   "Alt+Sh+Dn",  "#8B5CF6", false);
 
   // Slot 1: Brave
   apps[1].enabled = true;

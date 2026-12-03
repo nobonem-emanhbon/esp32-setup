@@ -122,12 +122,12 @@ DEFAULT_CONFIG = {
             "targetProcess": "Discord.exe",
             "launchCmd": "",
             "btns": [
-                {"enabled": True, "label": "Mic",     "sub": "Shift+M", "color": "#ED4245", "toggleable": True,  "actionType": "hotkey", "value": "ctrl+shift+m"},
-                {"enabled": True, "label": "Cam",     "sub": "Shift+V", "color": "#5865F2", "toggleable": True,  "actionType": "hotkey", "value": "ctrl+shift+v"},
-                {"enabled": True, "label": "Deafen",  "sub": "Shift+D", "color": "#F59E0B", "toggleable": True,  "actionType": "hotkey", "value": "ctrl+shift+d"},
-                {"enabled": True, "label": "Share 1", "sub": "Shift+1", "color": "#10B981", "toggleable": True,  "actionType": "hotkey", "value": "ctrl+shift+1"},
-                {"enabled": True, "label": "Share 2", "sub": "Shift+2", "color": "#0EA5E9", "toggleable": True,  "actionType": "hotkey", "value": "ctrl+shift+2"},
-                {"enabled": True, "label": "Krisp",   "sub": "Shift+K", "color": "#8B5CF6", "toggleable": True,  "actionType": "hotkey", "value": "ctrl+shift+k"}
+                {"enabled": True, "label": "Mic",      "sub": "Shift+M",    "color": "#ED4245", "toggleable": True,  "actionType": "hotkey", "value": "ctrl+shift+m"},
+                {"enabled": True, "label": "Cam",      "sub": "Ctrl+Alt+C", "color": "#5865F2", "toggleable": True,  "actionType": "hotkey", "value": "ctrl+alt+c"},
+                {"enabled": True, "label": "Deafen",   "sub": "Shift+D",    "color": "#F59E0B", "toggleable": True,  "actionType": "hotkey", "value": "ctrl+shift+d"},
+                {"enabled": True, "label": "Read Ch",  "sub": "Esc",        "color": "#10B981", "toggleable": False, "actionType": "hotkey", "value": "esc"},
+                {"enabled": True, "label": "Read All", "sub": "Shift+Esc",  "color": "#0EA5E9", "toggleable": False, "actionType": "hotkey", "value": "shift+esc"},
+                {"enabled": True, "label": "Unread",   "sub": "Alt+Sh+Dn",  "color": "#8B5CF6", "toggleable": False, "actionType": "hotkey", "value": "alt+shift+down"}
             ]
         },
         {
