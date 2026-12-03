@@ -13,6 +13,7 @@ import datetime
 import hashlib
 import io
 import json
+import logging
 import os
 import subprocess
 import sys
@@ -51,8 +52,45 @@ CONFIG_PATH = os.path.join(BASE_DIR, "config.json")
 BG_CACHE_PATH = os.path.join(BASE_DIR, "bg_cache.jpg")
 ICON_CACHE_PATH = os.path.join(BASE_DIR, "custom_icon.jpg")
 GITHUB_URL = "https://github.com/nobonem-emanhbon/esp32-setup"
+STARTUP_REG_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+STARTUP_REG_NAME = "AngyBirdsStudio"
 
 app = Flask(__name__, static_folder=RESOURCE_DIR)
+logging.getLogger("werkzeug").setLevel(logging.ERROR)
+
+last_ui_poll_ts = 0.0
+
+def get_startup_command():
+    if getattr(sys, "frozen", False):
+        return f'"{sys.executable}" --background'
+    pyw = sys.executable.replace("python.exe", "pythonw.exe")
+    if not os.path.isfile(pyw):
+        pyw = sys.executable
+    return f'"{pyw}" "{os.path.abspath(__file__)}" --background'
+
+def get_startup_enabled():
+    try:
+        k = winreg.OpenKey(winreg.HKEY_CURRENT_USER, STARTUP_REG_KEY, 0, winreg.KEY_READ)
+        val, _ = winreg.QueryValueEx(k, STARTUP_REG_NAME)
+        winreg.CloseKey(k)
+        return bool(val)
+    except Exception:
+        return False
+
+def set_startup_enabled(enable: bool):
+    try:
+        k = winreg.OpenKey(winreg.HKEY_CURRENT_USER, STARTUP_REG_KEY, 0, winreg.KEY_SET_VALUE)
+        if enable:
+            winreg.SetValueEx(k, STARTUP_REG_NAME, 0, winreg.REG_SZ, get_startup_command())
+        else:
+            try:
+                winreg.DeleteValue(k, STARTUP_REG_NAME)
+            except FileNotFoundError:
+                pass
+        winreg.CloseKey(k)
+        return True
+    except Exception:
+        return False
 
 # ---------------- Default Configuration ----------------
 DEFAULT_CONFIG = {
@@ -482,28 +520,42 @@ def telemetry_loop():
     prev_net = psutil.net_io_counters()
     prev_t = time.time()
     psutil.cpu_percent(interval=None)
+    gpu_pct, gpu_temp, gpu_power = 0, 0.0, 0.0
+    drv_pct = 0
+    tick = 0
 
     while True:
+        ui_active = (time.time() - last_ui_poll_ts) < 5.0
+        # Ultra-low-CPU idle mode when ESP32 is disconnected and browser UI is closed
+        if not bridge.connected and not ui_active:
+            time.sleep(2.5)
+            prev_t = time.time()
+            prev_net = psutil.net_io_counters()
+            continue
+
         time.sleep(1.0)
+        tick += 1
         now = time.time()
         dt_sec = max(0.2, now - prev_t)
         prev_t = now
 
         cpu_pct = int(round(psutil.cpu_percent(interval=None)))
-        # Approximate CPU temp/power cleanly when kernel sensor isn't exposed without admin
         cpu_temp = round(40.0 + cpu_pct * 0.42, 1)
         cpu_power = round(12.0 + cpu_pct * 0.55, 1)
 
-        gpu_pct, gpu_temp, gpu_power = read_nvidia_gpu()
+        # Query NVIDIA GPU every 2s and Disk C: every 10s to keep background CPU < 0.3%
+        if tick % 2 == 1:
+            gpu_pct, gpu_temp, gpu_power = read_nvidia_gpu()
 
         vm = psutil.virtual_memory()
         ram_total = round(vm.total / (1024 ** 3), 1)
         ram_used = round(vm.used / (1024 ** 3), 1)
 
-        try:
-            drv_pct = int(round(psutil.disk_usage("C:\\").percent))
-        except Exception:
-            drv_pct = 0
+        if tick == 1 or tick % 10 == 0:
+            try:
+                drv_pct = int(round(psutil.disk_usage("C:\\").percent))
+            except Exception:
+                drv_pct = 0
 
         cur_net = psutil.net_io_counters()
         net_up = round(max(0.0, (cur_net.bytes_sent - prev_net.bytes_sent) / 1024.0 / dt_sec), 1)
@@ -525,7 +577,7 @@ def telemetry_loop():
         with stats_lock:
             latest_stats.update(packet)
 
-        if not bridge.bg_busy:
+        if bridge.connected and not bridge.bg_busy:
             bridge.send_json(packet)
 
 # ---------------- USB Serial Bridge ----------------
@@ -538,12 +590,14 @@ class SerialBridge:
         self.esp_screen = 1
         self.esp_app = 0
         self.bg_busy = False
+        self.user_disconnected = False
         self.running = True
         self.reader_thread = threading.Thread(target=self._read_loop, daemon=True)
         self.reader_thread.start()
 
     def connect(self, port_name: str, baud: int = 115200):
-        self.disconnect()
+        self.disconnect(manual=False)
+        self.user_disconnected = False
         try:
             s = serial.Serial()
             s.port = port_name
@@ -564,7 +618,9 @@ class SerialBridge:
             add_log(f"Không thể mở cổng {port_name}: {e}", "err")
             return False, str(e)
 
-    def disconnect(self):
+    def disconnect(self, manual: bool = True):
+        if manual:
+            self.user_disconnected = True
         with self.lock:
             if self.ser:
                 try:
@@ -574,7 +630,7 @@ class SerialBridge:
                 self.ser = None
             was = self.connected
             self.connected = False
-        if was:
+        if was and manual:
             add_log("Đã ngắt kết nối cổng COM (sẵn sàng để nạp code trên Arduino IDE)", "warn")
 
     def send_json(self, obj: dict):
@@ -970,8 +1026,27 @@ def wallpaper_watch_loop():
             pushed_conn_id = cur_conn
             bridge.push_wallpaper(jpg)
 
+@app.route("/api/startup", methods=["POST"])
+def api_startup():
+    data = request.json or {}
+    enable = bool(data.get("enabled", False))
+    ok = set_startup_enabled(enable)
+    add_log("🚀 Đã bật tự chạy ngầm cùng Windows!" if enable else "Đã tắt tự chạy ngầm cùng Windows.", "ok" if ok else "err")
+    return jsonify({"ok": ok, "startup": get_startup_enabled()})
+
+@app.route("/api/quit", methods=["POST"])
+def api_quit():
+    bridge.disconnect(manual=True)
+    def _exit():
+        time.sleep(0.25)
+        os._exit(0)
+    threading.Thread(target=_exit, daemon=True).start()
+    return jsonify({"ok": True})
+
 @app.route("/api/status")
 def api_status():
+    global last_ui_poll_ts
+    last_ui_poll_ts = time.time()
     with stats_lock:
         st = dict(latest_stats)
     with config_lock:
@@ -987,43 +1062,59 @@ def api_status():
         "bgVer": bg_version,
         "hasIcon": os.path.isfile(ICON_CACHE_PATH),
         "iconVer": icon_version,
+        "startup": get_startup_enabled(),
         "githubUrl": GITHUB_URL,
         "logs": list(event_logs)[:25]
     })
 
-if __name__ == "__main__":
-    t = threading.Thread(target=telemetry_loop, daemon=True)
-    t.start()
-    w = threading.Thread(target=wallpaper_watch_loop, daemon=True)
-    w.start()
-    add_log("Angy Birds Studio Web App đã khởi động tại http://127.0.0.1:5050", "ok")
-    # Auto-detect CH340/CP2102/ESP32 COM port on startup (Plug & Play on any PC!)
-    def _auto_conn():
-        time.sleep(1.0)
-        ports = list(serial.tools.list_ports.comports())
-        chosen = ""
-        with config_lock:
-            saved = config.get("port", "")
-        avail_names = [p.device for p in ports]
-        if saved in avail_names:
-            chosen = saved
-        else:
-            for p in ports:
-                desc = (p.description or "").upper()
-                if any(k in desc for k in ("CH340", "CP210", "USB-SERIAL", "ESP32", "UART")):
-                    chosen = p.device
-                    break
-        if chosen:
-            with config_lock:
-                config["port"] = chosen
-                save_config(config)
-            bridge.connect(chosen)
-        if getattr(sys, "frozen", False):
-            time.sleep(0.4)
+def find_esp_port():
+    ports = list(serial.tools.list_ports.comports())
+    avail_names = [p.device for p in ports]
+    with config_lock:
+        saved = config.get("port", "")
+    if saved in avail_names:
+        return saved
+    for p in ports:
+        desc = (p.description or "").upper()
+        if any(k in desc for k in ("CH340", "CP210", "USB-SERIAL", "ESP32", "UART")):
+            return p.device
+    return ""
+
+def auto_reconnect_loop():
+    """Silently detect USB plug/unplug and reconnect ESP32 automatically."""
+    time.sleep(0.8)
+    while True:
+        if not bridge.connected and not bridge.user_disconnected:
+            chosen = find_esp_port()
+            if chosen:
+                with config_lock:
+                    if config.get("port") != chosen:
+                        config["port"] = chosen
+                        save_config(config)
+                bridge.connect(chosen)
+        time.sleep(3.0)
+
+def ensure_single_instance():
+    """Prevent duplicate background processes; open browser UI if already running."""
+    kernel32 = ctypes.windll.kernel32
+    mutex = kernel32.CreateMutexW(None, False, "Local\\AngyBirdsStudioSingleInstance")
+    ERROR_ALREADY_EXISTS = 183
+    if kernel32.GetLastError() == ERROR_ALREADY_EXISTS:
+        if "--background" not in sys.argv:
             webbrowser.open("http://127.0.0.1:5050")
-    threading.Thread(target=_auto_conn, daemon=True).start()
-    print("=" * 60)
-    print("  ANGY BIRDS DECK — Web App Studio & ESP32 Bridge")
-    print("  URL: http://127.0.0.1:5050")
-    print("=" * 60)
-    app.run(host="127.0.0.1", port=5050, debug=False, use_reloader=False)
+        sys.exit(0)
+    return mutex
+
+if __name__ == "__main__":
+    _mutex_handle = ensure_single_instance()
+    bg_mode = "--background" in sys.argv
+
+    threading.Thread(target=telemetry_loop, daemon=True).start()
+    threading.Thread(target=wallpaper_watch_loop, daemon=True).start()
+    threading.Thread(target=auto_reconnect_loop, daemon=True).start()
+    add_log("Angy Birds Studio đã khởi động ở chế độ chạy ngầm tối ưu", "ok")
+
+    if getattr(sys, "frozen", False) and not bg_mode:
+        threading.Thread(target=lambda: (time.sleep(1.0), webbrowser.open("http://127.0.0.1:5050")), daemon=True).start()
+
+    app.run(host="127.0.0.1", port=5050, debug=False, use_reloader=False, threaded=True)

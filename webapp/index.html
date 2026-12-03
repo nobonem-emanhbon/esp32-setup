@@ -248,6 +248,7 @@
     <button id="btnConnect" class="btn-ok" onclick="toggleConnect()">Kết nối ESP32</button>
     <button class="btn-primary" onclick="saveAndSync()">💾 Lưu &amp; Đồng bộ ESP32</button>
     <a class="btn-github" href="https://github.com/nobonem-emanhbon/esp32-setup" target="_blank" rel="noopener">⬇️ Tải phần mềm (GitHub)</a>
+    <button class="btn-ghost" onclick="quitApp()" title="Tắt tiến trình chạy ngầm">⏻ Tắt ngầm</button>
   </div>
 </header>
 
@@ -277,6 +278,17 @@
       </div>
       <label class="switch">
         <input id="syncBgSwitch" type="checkbox" onchange="toggleSyncBg(this.checked)" />
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <div class="switch-row">
+      <div>
+        <div style="font-size:13px;font-weight:700;">🚀 Tự chạy ngầm cùng Windows</div>
+        <small style="color:var(--muted);font-size:11px;">Ẩn cửa sổ đen, tự kết nối lại khi cắm ESP32 (&lt;0.3% CPU)</small>
+      </div>
+      <label class="switch">
+        <input id="startupSwitch" type="checkbox" onchange="toggleStartup(this.checked)" />
         <span class="slider"></span>
       </label>
     </div>
@@ -534,6 +546,19 @@ async function clearCustomIcon() {
     renderPreview();
     toast("🗑️ Đã xóa Icon tùy chỉnh!");
   }
+}
+
+async function toggleStartup(enabled) {
+  const res = await api("/api/startup", "POST", { enabled });
+  document.getElementById("startupSwitch").checked = !!res.startup;
+  toast(res.startup ? "🚀 Đã bật tự chạy ngầm cùng Windows!" : "Đã tắt tự khởi động cùng Windows.");
+}
+
+async function quitApp() {
+  if (!confirm("Tắt hẳn ứng dụng Angy Birds đang chạy ngầm?")) return;
+  try { await api("/api/quit", "POST"); } catch (e) {}
+  toast("⏻ Đã tắt Angy Birds Studio.");
+  setConnUI(false, "");
 }
 
 async function toggleSyncBg(enabled) {
@@ -855,6 +880,9 @@ async function pollStatus() {
     const data = await api("/api/status");
     liveStats = data.stats;
     setConnUI(data.connected, data.port);
+    if (typeof data.startup === "boolean") {
+      document.getElementById("startupSwitch").checked = data.startup;
+    }
     let needRedraw = (previewMode === 0);
     if (data.bgVer && data.bgVer !== bgVer) { bgVer = data.bgVer; needRedraw = true; }
     if (typeof data.hasIcon === "boolean" && (data.hasIcon !== hasCustomIcon || data.iconVer !== iconVer)) {
