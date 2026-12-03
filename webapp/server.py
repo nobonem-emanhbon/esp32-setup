@@ -26,7 +26,7 @@ import serial.tools.list_ports
 from flask import Flask, Response, jsonify, request, send_from_directory
 
 try:
-    from PIL import Image, ImageOps
+    from PIL import Image, ImageEnhance, ImageOps
     HAS_PIL = True
 except Exception:
     HAS_PIL = False
@@ -371,8 +371,10 @@ def build_wallpaper_jpeg():
         with Image.open(src) as im:
             im = im.convert("RGB")
             im = ImageOps.fit(im, (320, 240), method=Image.Resampling.LANCZOS)
+            # Slight dark tint so white/cyan UI text stays crisp over any wallpaper
+            im = ImageEnhance.Brightness(im).enhance(0.75)
             out = io.BytesIO()
-            im.save(out, format="JPEG", quality=70, optimize=True, progressive=False)
+            im.save(out, format="JPEG", quality=72, optimize=True, progressive=False)
             data = out.getvalue()
         with open(BG_CACHE_PATH, "wb") as f:
             f.write(data)

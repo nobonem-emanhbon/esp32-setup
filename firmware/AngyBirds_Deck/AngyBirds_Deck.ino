@@ -117,8 +117,12 @@ bool tft_output(int16_t x, int16_t y, uint16_t w, uint16_t h, uint16_t* bitmap) 
   return 1;
 }
 
+bool hasWallpaper() {
+  return bgEnabled && spiffsReady && SPIFFS.exists("/bg.jpg");
+}
+
 void drawBgOrColor(uint16_t fallbackColor) {
-  if (bgEnabled && spiffsReady && SPIFFS.exists("/bg.jpg")) {
+  if (hasWallpaper()) {
     TJpgDec.drawFsJpg(0, 0, "/bg.jpg");
   } else {
     tft.fillScreen(fallbackColor);
@@ -350,8 +354,10 @@ void drawCatMascot(int x, int y, int w, int h, struct ThemePalette &p, bool blin
   int cx = x + w / 2;
   int cy = y + h / 2 + 4;
 
-  // Card background refresh inside mascot area
-  tft.fillRoundRect(x + 2, y + 2, w - 4, h - 4, 6, p.card);
+  // Card background refresh inside mascot area (skip when wallpaper is active!)
+  if (!hasWallpaper()) {
+    tft.fillRoundRect(x + 2, y + 2, w - 4, h - 4, 6, p.card);
+  }
 
   uint16_t white   = TFT_WHITE;
   uint16_t outline = p.text;
@@ -421,27 +427,29 @@ void drawBar(int x, int y, int w, int h, int pct, struct ThemePalette &p) {
 
 // ---------------- Screen A: Home System Monitor ----------------
 void drawHomeStatic() {
-  ThemePalette p = getPalette(homeCfg.theme);
+  bool wp = hasWallpaper();
+  ThemePalette p = getPalette(wp ? 1 : homeCfg.theme);
   drawBgOrColor(p.bg);
+  uint16_t bd = wp ? tft.color565(125, 211, 252) : p.border;
 
   // Row 1: CPU (6,6,151,78) & GPU (163,6,151,78)
   if (homeCfg.mask & (1 << 0)) {
-    tft.fillRoundRect(6, 6, 151, 78, 8, p.card);
-    tft.drawRoundRect(6, 6, 151, 78, 8, p.border);
+    if (!wp) tft.fillRoundRect(6, 6, 151, 78, 8, p.card);
+    tft.drawRoundRect(6, 6, 151, 78, 8, bd);
     tft.setTextDatum(TL_DATUM);
-    tft.setTextColor(p.text, p.card);
+    if (wp) tft.setTextColor(TFT_WHITE); else tft.setTextColor(p.text, p.card);
     tft.drawString("CPU", 14, 12, 2);
-    tft.setTextColor(p.muted, p.card);
+    if (wp) tft.setTextColor(tft.color565(203, 213, 225)); else tft.setTextColor(p.muted, p.card);
     tft.drawString("TEMP", 14, 45, 1);
     tft.drawString("POWER", 84, 45, 1);
   }
   if (homeCfg.mask & (1 << 1)) {
-    tft.fillRoundRect(163, 6, 151, 78, 8, p.card);
-    tft.drawRoundRect(163, 6, 151, 78, 8, p.border);
+    if (!wp) tft.fillRoundRect(163, 6, 151, 78, 8, p.card);
+    tft.drawRoundRect(163, 6, 151, 78, 8, bd);
     tft.setTextDatum(TL_DATUM);
-    tft.setTextColor(p.text, p.card);
+    if (wp) tft.setTextColor(TFT_WHITE); else tft.setTextColor(p.text, p.card);
     tft.drawString("GPU", 171, 12, 2);
-    tft.setTextColor(p.muted, p.card);
+    if (wp) tft.setTextColor(tft.color565(203, 213, 225)); else tft.setTextColor(p.muted, p.card);
     tft.drawString("TEMP", 171, 45, 1);
     tft.drawString("POWER", 241, 45, 1);
   }
@@ -450,44 +458,44 @@ void drawHomeStatic() {
   bool showCat = (homeCfg.mask & (1 << 6)) != 0;
   int ramW = showCat ? 214 : 308;
   if (homeCfg.mask & (1 << 2)) {
-    tft.fillRoundRect(6, 90, ramW, 72, 8, p.card);
-    tft.drawRoundRect(6, 90, ramW, 72, 8, p.border);
+    if (!wp) tft.fillRoundRect(6, 90, ramW, 72, 8, p.card);
+    tft.drawRoundRect(6, 90, ramW, 72, 8, bd);
     tft.setTextDatum(TL_DATUM);
-    tft.setTextColor(p.text, p.card);
+    if (wp) tft.setTextColor(TFT_WHITE); else tft.setTextColor(p.text, p.card);
     tft.drawString("RAM", 14, 96, 2);
-    tft.setTextColor(p.muted, p.card);
+    if (wp) tft.setTextColor(tft.color565(203, 213, 225)); else tft.setTextColor(p.muted, p.card);
     tft.drawString("Total", 14, 126, 1);
     tft.drawString("Used",  112, 126, 1);
   }
   if (showCat) {
-    tft.fillRoundRect(226, 90, 88, 72, 8, p.card);
-    tft.drawRoundRect(226, 90, 88, 72, 8, p.border);
+    if (!wp) tft.fillRoundRect(226, 90, 88, 72, 8, p.card);
+    tft.drawRoundRect(226, 90, 88, 72, 8, bd);
     drawCatMascot(226, 90, 88, 72, p, catBlink);
   }
 
   // Row 3: DRIVE C: (6,168,94,66), NETWORK (106,168,104,66), TIME (216,168,98,66)
   if (homeCfg.mask & (1 << 3)) {
-    tft.fillRoundRect(6, 168, 94, 66, 8, p.card);
-    tft.drawRoundRect(6, 168, 94, 66, 8, p.border);
+    if (!wp) tft.fillRoundRect(6, 168, 94, 66, 8, p.card);
+    tft.drawRoundRect(6, 168, 94, 66, 8, bd);
     tft.setTextDatum(TL_DATUM);
-    tft.setTextColor(p.text, p.card);
+    if (wp) tft.setTextColor(TFT_WHITE); else tft.setTextColor(p.text, p.card);
     tft.drawString("DRIVE C:", 12, 174, 2);
   }
   if (homeCfg.mask & (1 << 4)) {
-    tft.fillRoundRect(106, 168, 104, 66, 8, p.card);
-    tft.drawRoundRect(106, 168, 104, 66, 8, p.border);
+    if (!wp) tft.fillRoundRect(106, 168, 104, 66, 8, p.card);
+    tft.drawRoundRect(106, 168, 104, 66, 8, bd);
     tft.setTextDatum(TL_DATUM);
-    tft.setTextColor(p.text, p.card);
+    if (wp) tft.setTextColor(TFT_WHITE); else tft.setTextColor(p.text, p.card);
     tft.drawString("NETWORK", 112, 174, 2);
-    tft.setTextColor(p.muted, p.card);
+    if (wp) tft.setTextColor(tft.color565(203, 213, 225)); else tft.setTextColor(p.muted, p.card);
     tft.drawString("UP", 112, 196, 1);
     tft.drawString("DN", 112, 214, 1);
   }
   if (homeCfg.mask & (1 << 5)) {
-    tft.fillRoundRect(216, 168, 98, 66, 8, p.card);
-    tft.drawRoundRect(216, 168, 98, 66, 8, p.border);
+    if (!wp) tft.fillRoundRect(216, 168, 98, 66, 8, p.card);
+    tft.drawRoundRect(216, 168, 98, 66, 8, bd);
     tft.setTextDatum(TL_DATUM);
-    tft.setTextColor(p.muted, p.card);
+    if (wp) tft.setTextColor(tft.color565(203, 213, 225)); else tft.setTextColor(p.muted, p.card);
     tft.drawString("TIME", 224, 174, 1);
   }
 
@@ -496,7 +504,13 @@ void drawHomeStatic() {
 
 void drawHomeDynamic() {
   if (!homeStaticDrawn) drawHomeStatic();
-  ThemePalette p = getPalette(homeCfg.theme);
+  bool wp = hasWallpaper();
+  ThemePalette p = getPalette(wp ? 1 : homeCfg.theme);
+  if (wp) {
+    p.card = tft.color565(8, 16, 36);
+    p.text = TFT_WHITE;
+    p.accent = tft.color565(56, 189, 248);
+  }
   char buf[24];
 
   // CPU
@@ -627,11 +641,11 @@ void drawAppTile(int idx, bool pressed) {
 
   if (!a.enabled) {
     uint16_t emptyBg = tft.color565(22, 30, 46);
-    uint16_t emptyBd = tft.color565(51, 65, 85);
-    tft.fillRoundRect(x, y, w, h, 10, emptyBg);
+    uint16_t emptyBd = hasWallpaper() ? tft.color565(125, 211, 252) : tft.color565(51, 65, 85);
+    if (!hasWallpaper()) tft.fillRoundRect(x, y, w, h, 10, emptyBg);
     tft.drawRoundRect(x, y, w, h, 10, emptyBd);
     tft.setTextDatum(MC_DATUM);
-    tft.setTextColor(tft.color565(100, 116, 139), emptyBg);
+    if (hasWallpaper()) tft.setTextColor(TFT_WHITE); else tft.setTextColor(tft.color565(100, 116, 139), emptyBg);
     tft.drawString("+", x + w / 2, y + h / 2 - 10, 4);
     tft.drawString("Empty", x + w / 2, y + h / 2 + 20, 2);
     return;
@@ -987,8 +1001,9 @@ void setup() {
   TJpgDec.setSwapBytes(true);
   TJpgDec.setCallback(tft_output);
 
-  // Init Display
+  // Init Display (ST7789 CYD 2-USB requires invertDisplay(true) for true deep colors)
   tft.init();
+  tft.invertDisplay(true);
   tft.setRotation(homeCfg.rotation);
   tft.fillScreen(TFT_BLACK);
 

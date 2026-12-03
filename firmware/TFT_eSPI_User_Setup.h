@@ -15,8 +15,8 @@
 #define TFT_HEIGHT 320
 
 #define TFT_RGB_ORDER TFT_BGR
-// #define TFT_INVERSION_ON
-#define TFT_INVERSION_OFF
+#define TFT_INVERSION_ON
+// #define TFT_INVERSION_OFF
 
 // --- Backlight ---
 #define TFT_BL   21
