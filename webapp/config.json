@@ -62,7 +62,8 @@
       "icon": "DC",
       "launchCmd": "",
       "name": "Discord",
-      "targetProcess": "Discord.exe"
+      "targetProcess": "Discord.exe",
+      "autoOpen": true
     },
     {
       "btns": [
@@ -126,7 +127,8 @@
       "icon": "BR",
       "launchCmd": "",
       "name": "Brave",
-      "targetProcess": "brave.exe"
+      "targetProcess": "brave.exe",
+      "autoOpen": true
     },
     {
       "btns": [
@@ -190,7 +192,8 @@
       "icon": "VS",
       "launchCmd": "",
       "name": "VS Code",
-      "targetProcess": "Code.exe"
+      "targetProcess": "Code.exe",
+      "autoOpen": true
     },
     {
       "btns": [
@@ -253,7 +256,9 @@
       "enabled": false,
       "icon": "+",
       "launchCmd": "",
-      "name": "Slot 4"
+      "name": "Slot 4",
+      "autoOpen": true,
+      "targetProcess": ""
     },
     {
       "btns": [
@@ -316,7 +321,9 @@
       "enabled": false,
       "icon": "+",
       "launchCmd": "",
-      "name": "Slot 5"
+      "name": "Slot 5",
+      "autoOpen": true,
+      "targetProcess": ""
     },
     {
       "btns": [
@@ -379,7 +386,9 @@
       "enabled": false,
       "icon": "+",
       "launchCmd": "",
-      "name": "Slot 6"
+      "name": "Slot 6",
+      "autoOpen": true,
+      "targetProcess": ""
     }
   ],
   "baud": 115200,

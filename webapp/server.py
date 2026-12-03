@@ -16,6 +16,9 @@ import json
 import logging
 import mimetypes
 import os
+import re
+import shlex
+import shutil
 import subprocess
 import sys
 import threading
@@ -122,6 +125,7 @@ DEFAULT_CONFIG = {
             "color": "#5865F2",
             "targetProcess": "Discord.exe",
             "launchCmd": "",
+            "autoOpen": True,
             "btns": [
                 {"enabled": True, "label": "Mic",      "sub": "Shift+M",    "color": "#ED4245", "toggleable": True,  "actionType": "hotkey", "value": "ctrl+shift+m"},
                 {"enabled": True, "label": "Cam",      "sub": "Ctrl+Alt+C", "color": "#5865F2", "toggleable": True,  "actionType": "hotkey", "value": "ctrl+alt+c"},
@@ -138,6 +142,7 @@ DEFAULT_CONFIG = {
             "color": "#FB542B",
             "targetProcess": "brave.exe",
             "launchCmd": "",
+            "autoOpen": True,
             "btns": [
                 {"enabled": True, "label": "New Tab", "sub": "Ctrl+T",   "color": "#FB542B", "toggleable": False, "actionType": "hotkey", "value": "ctrl+t"},
                 {"enabled": True, "label": "Close",   "sub": "Ctrl+W",   "color": "#EF4444", "toggleable": False, "actionType": "hotkey", "value": "ctrl+w"},
@@ -154,6 +159,7 @@ DEFAULT_CONFIG = {
             "color": "#007ACC",
             "targetProcess": "Code.exe",
             "launchCmd": "",
+            "autoOpen": True,
             "btns": [
                 {"enabled": True, "label": "Terminal", "sub": "Ctrl+`",   "color": "#007ACC", "toggleable": False, "actionType": "hotkey", "value": "ctrl+`"},
                 {"enabled": True, "label": "Cmd Pal",  "sub": "Shift+P",  "color": "#6366F1", "toggleable": False, "actionType": "hotkey", "value": "ctrl+shift+p"},
@@ -164,15 +170,15 @@ DEFAULT_CONFIG = {
             ]
         },
         {
-            "enabled": False, "name": "Slot 4", "icon": "+", "color": "#334155", "launchCmd": "",
+            "enabled": False, "name": "Slot 4", "icon": "+", "color": "#334155", "targetProcess": "", "launchCmd": "", "autoOpen": True,
             "btns": [{"enabled": False, "label": f"Key {i+1}", "sub": "", "color": "#1E293B", "toggleable": False, "actionType": "hotkey", "value": ""} for i in range(6)]
         },
         {
-            "enabled": False, "name": "Slot 5", "icon": "+", "color": "#334155", "launchCmd": "",
+            "enabled": False, "name": "Slot 5", "icon": "+", "color": "#334155", "targetProcess": "", "launchCmd": "", "autoOpen": True,
             "btns": [{"enabled": False, "label": f"Key {i+1}", "sub": "", "color": "#1E293B", "toggleable": False, "actionType": "hotkey", "value": ""} for i in range(6)]
         },
         {
-            "enabled": False, "name": "Slot 6", "icon": "+", "color": "#334155", "launchCmd": "",
+            "enabled": False, "name": "Slot 6", "icon": "+", "color": "#334155", "targetProcess": "", "launchCmd": "", "autoOpen": True,
             "btns": [{"enabled": False, "label": f"Key {i+1}", "sub": "", "color": "#1E293B", "toggleable": False, "actionType": "hotkey", "value": ""} for i in range(6)]
         }
     ]
@@ -485,6 +491,423 @@ def focus_window(hwnd):
     time.sleep(0.08)
     return True
 
+# ---------------- Smart Windows App Discovery & Auto-Launcher ----------------
+installed_apps_lock = threading.Lock()
+installed_apps_cache = []
+installed_apps_ts = 0.0
+
+APP_NAME_ALIASES = {
+    "vs code": "visual studio code",
+    "vscode": "visual studio code",
+    "code": "visual studio code",
+    "chrome": "google chrome",
+    "edge": "microsoft edge",
+    "calc": "calculator",
+    "cmd": "command prompt",
+    "terminal": "windows terminal",
+    "ps": "windows powershell",
+    "obs": "obs studio",
+    "dc": "discord",
+}
+
+WELL_KNOWN_APP_PATHS = {
+    "discord": [
+        r"%LOCALAPPDATA%\Discord\Update.exe --processStart Discord.exe",
+        r"%APPDATA%\Microsoft\Windows\Start Menu\Programs\Discord.lnk",
+        r"%APPDATA%\Microsoft\Windows\Start Menu\Programs\Discord Inc\Discord.lnk",
+    ],
+    "discord.exe": [
+        r"%LOCALAPPDATA%\Discord\Update.exe --processStart Discord.exe",
+    ],
+    "brave": [
+        r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
+        r"C:\Program Files (x86)\BraveSoftware\Brave-Browser\Application\brave.exe",
+        r"%LOCALAPPDATA%\BraveSoftware\Brave-Browser\Application\brave.exe",
+    ],
+    "brave.exe": [
+        r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
+        r"C:\Program Files (x86)\BraveSoftware\Brave-Browser\Application\brave.exe",
+        r"%LOCALAPPDATA%\BraveSoftware\Brave-Browser\Application\brave.exe",
+    ],
+    "visual studio code": [
+        r"%LOCALAPPDATA%\Programs\Microsoft VS Code\Code.exe",
+        r"C:\Program Files\Microsoft VS Code\Code.exe",
+    ],
+    "code.exe": [
+        r"%LOCALAPPDATA%\Programs\Microsoft VS Code\Code.exe",
+        r"C:\Program Files\Microsoft VS Code\Code.exe",
+    ],
+    "spotify": [
+        r"%APPDATA%\Spotify\Spotify.exe",
+    ],
+    "spotify.exe": [
+        r"%APPDATA%\Spotify\Spotify.exe",
+    ],
+    "zalo": [
+        r"%LOCALAPPDATA%\Programs\Zalo\Zalo.exe",
+    ],
+    "zalo.exe": [
+        r"%LOCALAPPDATA%\Programs\Zalo\Zalo.exe",
+    ],
+}
+
+def _find_window_by_pid_strict(proc_name: str):
+    """Find a visible top-level window HWND strictly belonging to proc_name (never matches browser tab titles)."""
+    target = (proc_name or "").strip().lower()
+    if not target:
+        return None
+    if not target.endswith(".exe"):
+        target += ".exe"
+
+    matching_pids = set()
+    for p in psutil.process_iter(["pid", "name"]):
+        try:
+            if (p.info["name"] or "").lower() == target:
+                matching_pids.add(p.info["pid"])
+        except Exception:
+            pass
+    if not matching_pids:
+        return None
+
+    found = []
+    EnumWindowsProc = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.wintypes.HWND, ctypes.wintypes.LPARAM)
+
+    def callback(hwnd, lparam):
+        if user32.IsWindowVisible(hwnd) and user32.GetWindowTextLengthW(hwnd) > 0:
+            pid = ctypes.c_ulong()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            if pid.value in matching_pids:
+                found.append(hwnd)
+                return False
+        return True
+
+    user32.EnumWindows(EnumWindowsProc(callback), 0)
+    return found[0] if found else None
+
+def _scan_lnk_fallback():
+    """Fast pure-Python Start Menu & Desktop .lnk scanner if PowerShell is unavailable."""
+    dirs = [
+        os.path.expandvars(r"%APPDATA%\Microsoft\Windows\Start Menu\Programs"),
+        os.path.expandvars(r"%PROGRAMDATA%\Microsoft\Windows\Start Menu\Programs"),
+        os.path.expandvars(r"%USERPROFILE%\Desktop"),
+        os.path.expandvars(r"%PUBLIC%\Desktop"),
+    ]
+    skip_re = re.compile(r"uninstall|readme|manual|license|help|release notes|support center", re.I)
+    seen = {}
+    for d in dirs:
+        if not os.path.isdir(d):
+            continue
+        for root, _, files in os.walk(d):
+            for fn in files:
+                if not fn.lower().endswith(".lnk"):
+                    continue
+                name = os.path.splitext(fn)[0].strip()
+                if not name or skip_re.search(name):
+                    continue
+                k = name.lower()
+                if k not in seen:
+                    seen[k] = {
+                        "name": name,
+                        "launchCmd": os.path.join(root, fn),
+                        "exe": "",
+                        "source": "shortcut",
+                    }
+    return sorted(seen.values(), key=lambda x: x["name"].lower())
+
+def scan_installed_apps(force: bool = False):
+    """Discover installed Windows desktop shortcuts (.lnk) + Start/Store apps (Get-StartApps)."""
+    global installed_apps_cache, installed_apps_ts
+    with installed_apps_lock:
+        if not force and installed_apps_cache and (time.time() - installed_apps_ts) < 300:
+            return list(installed_apps_cache)
+
+    ps_script = r"""
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$ErrorActionPreference = 'SilentlyContinue'
+$wsh = New-Object -ComObject WScript.Shell
+$out = @{}
+$skip = '(?i)uninstall|readme|manual|license|help|release notes|support center|documentation'
+$dirs = @(
+  "$env:APPDATA\Microsoft\Windows\Start Menu\Programs",
+  "$env:PROGRAMDATA\Microsoft\Windows\Start Menu\Programs",
+  "$env:USERPROFILE\Desktop",
+  "$env:PUBLIC\Desktop"
+)
+foreach ($d in $dirs) {
+  if (Test-Path $d) {
+    Get-ChildItem -Path $d -Recurse -Filter *.lnk | ForEach-Object {
+      $n = $_.BaseName.Trim()
+      if ($n -and $n -notmatch $skip) {
+        $k = $n.ToLower()
+        if (-not $out.ContainsKey($k)) {
+          $sc = $wsh.CreateShortcut($_.FullName)
+          $tp = $sc.TargetPath
+          $exe = ''
+          if ($tp -and $tp.ToLower().EndsWith('.exe')) {
+            $exe = [System.IO.Path]::GetFileName($tp)
+          }
+          if ($exe -ieq 'Update.exe' -and $sc.Arguments -match '--processStart\s+([^\s"]+\.exe)') {
+            $exe = $Matches[1]
+          }
+          $out[$k] = @{ name = $n; launchCmd = $_.FullName; exe = $exe; source = 'shortcut' }
+        }
+      }
+    }
+  }
+}
+Get-StartApps | ForEach-Object {
+  $n = ($_.Name + '').Trim()
+  $id = ($_.AppID + '').Trim()
+  if ($n -and $id -and $n -notmatch $skip -and $id -notmatch '^https?://') {
+    $k = $n.ToLower()
+    if (-not $out.ContainsKey($k)) {
+      $exe = ''
+      if ($id.ToLower().EndsWith('.exe')) {
+        $exe = [System.IO.Path]::GetFileName($id)
+      }
+      $out[$k] = @{ name = $n; launchCmd = ('shell:AppsFolder\' + $id); exe = $exe; source = 'startapp' }
+    }
+  }
+}
+$arr = @($out.Values | Sort-Object name)
+$arr | ConvertTo-Json -Compress
+"""
+    items = []
+    try:
+        raw = subprocess.check_output(
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_script],
+            stderr=subprocess.DEVNULL,
+            creationflags=0x08000000,
+            timeout=10,
+        ).decode("utf-8", errors="ignore").strip()
+        if raw:
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                parsed = [parsed]
+            if isinstance(parsed, list):
+                items = [
+                    {
+                        "name": str(x.get("name") or "").strip(),
+                        "launchCmd": str(x.get("launchCmd") or "").strip(),
+                        "exe": str(x.get("exe") or "").strip(),
+                        "source": str(x.get("source") or "shortcut"),
+                    }
+                    for x in parsed
+                    if x.get("name") and x.get("launchCmd")
+                ]
+    except Exception:
+        items = _scan_lnk_fallback()
+
+    if not items:
+        items = _scan_lnk_fallback()
+
+    with installed_apps_lock:
+        installed_apps_cache = items
+        installed_apps_ts = time.time()
+    return list(items)
+
+def _lookup_registry_app_path(exe_name: str):
+    if not exe_name:
+        return ""
+    if not exe_name.lower().endswith(".exe"):
+        exe_name += ".exe"
+    subkey = rf"Software\Microsoft\Windows\CurrentVersion\App Paths\{exe_name}"
+    for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            k = winreg.OpenKey(root, subkey, 0, winreg.KEY_READ)
+            val, _ = winreg.QueryValueEx(k, "")
+            winreg.CloseKey(k)
+            val = (val or "").strip().strip('"')
+            if val and os.path.isfile(val):
+                return val
+        except Exception:
+            pass
+    return ""
+
+def resolve_app_launch_target(app_name: str, target_proc: str = ""):
+    """Auto-resolve any Windows app's launch command from Start Menu, Get-StartApps, Registry, or PATH."""
+    name_l = (app_name or "").strip().lower()
+    alias_l = APP_NAME_ALIASES.get(name_l, name_l)
+    proc_l = (target_proc or "").strip().lower()
+    proc_exe = proc_l if (not proc_l or proc_l.endswith(".exe")) else (proc_l + ".exe")
+    proc_stem = proc_exe[:-4] if proc_exe.endswith(".exe") else proc_exe
+
+    apps = scan_installed_apps(force=False)
+
+    # 1. Exact name or alias match in installed apps
+    for cand in (name_l, alias_l):
+        if not cand:
+            continue
+        for item in apps:
+            if item["name"].lower() == cand:
+                return item["launchCmd"], item.get("exe", "")
+
+    # 2. Exact .exe match in installed apps (e.g. Code.exe -> Visual Studio Code)
+    if proc_exe:
+        for item in apps:
+            if item.get("exe", "").lower() == proc_exe:
+                return item["launchCmd"], item.get("exe", "")
+
+    # 3. Prefix / word substring match in installed apps (prefer shortest clean name)
+    queries = [q for q in (alias_l, name_l, proc_stem) if len(q) >= 2]
+    matches = []
+    for item in apps:
+        inm = item["name"].lower()
+        for q in queries:
+            if inm.startswith(q) or f" {q}" in inm or (len(q) >= 4 and q in inm):
+                matches.append((0 if inm.startswith(q) else 1, len(inm), item))
+                break
+    if matches:
+        matches.sort(key=lambda t: (t[0], t[1]))
+        best = matches[0][2]
+        return best["launchCmd"], best.get("exe", "")
+
+    # 4. Windows Registry App Paths & PATH
+    for exe_cand in (proc_exe, f"{name_l}.exe" if name_l else ""):
+        if not exe_cand:
+            continue
+        reg_p = _lookup_registry_app_path(exe_cand)
+        if reg_p:
+            return reg_p, exe_cand
+        which_p = shutil.which(exe_cand)
+        if which_p:
+            return which_p, exe_cand
+
+    # 5. Well-known fallback paths
+    for key in (name_l, alias_l, proc_exe):
+        for cand in WELL_KNOWN_APP_PATHS.get(key, []):
+            exp = os.path.expandvars(cand)
+            first = exp.split(" --", 1)[0].strip().strip('"')
+            if os.path.exists(first):
+                return exp, proc_exe
+
+    return "", proc_exe
+
+def _is_url_or_dir(cmd: str):
+    c = (cmd or "").strip().strip('"')
+    if not c:
+        return False
+    low = c.lower()
+    if low.startswith(("http://", "https://", "mailto:")):
+        return True
+    exp = os.path.expandvars(c)
+    return os.path.isdir(exp)
+
+def execute_launch_cmd(cmd: str):
+    """Launch any .exe, .lnk, folder, document, URL, shell:AppsFolder AppID, or command with arguments."""
+    raw = (cmd or "").strip()
+    if not raw:
+        return False, "Empty launch command"
+    exp = os.path.expandvars(raw).strip()
+
+    # 1. shell:AppsFolder\... (UWP / Microsoft Store / Start Apps)
+    if exp.lower().startswith("shell:"):
+        subprocess.Popen(["explorer.exe", exp])
+        return True, exp
+
+    # 2. URL or URI scheme (https://, discord://, spotify:, steam://, ms-settings:, etc.)
+    if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]{1,20}:", exp) and not re.match(r"^[a-zA-Z]:[\\/]", exp):
+        os.startfile(exp)
+        return True, exp
+
+    # 3. Direct existing file, shortcut (.lnk), or folder
+    unquoted = exp.strip('"')
+    if os.path.exists(unquoted):
+        os.startfile(unquoted)
+        return True, unquoted
+
+    # 4. Command with arguments (e.g. Update.exe --processStart Discord.exe)
+    try:
+        parts = shlex.split(exp, posix=False)
+        cleaned = [p.strip('"') for p in parts if p]
+        if cleaned:
+            prog = cleaned[0]
+            if os.path.exists(prog) or shutil.which(prog):
+                subprocess.Popen(cleaned)
+                return True, exp
+    except Exception:
+        pass
+
+    # 5. Final Windows shell fallback
+    os.startfile(exp)
+    return True, exp
+
+def launch_or_focus_app(app_obj: dict, force: bool = False):
+    """Focus the app if its window is already visible; otherwise launch it automatically."""
+    if not app_obj:
+        return False, "No app config"
+    if not force and not app_obj.get("autoOpen", True):
+        return False, "Auto-open disabled"
+
+    aname = (app_obj.get("name") or "").strip()
+    target_proc = (app_obj.get("targetProcess") or "").strip()
+    launch_cmd = (app_obj.get("launchCmd") or "").strip()
+
+    # Infer target process from launchCmd (.exe) or installed app cache if not explicitly set
+    inferred_proc = target_proc
+    if not inferred_proc and launch_cmd:
+        uq = os.path.expandvars(launch_cmd).strip().strip('"')
+        if uq.lower().endswith(".exe"):
+            inferred_proc = os.path.basename(uq)
+        else:
+            for item in scan_installed_apps(force=False):
+                if item["launchCmd"].lower() == launch_cmd.lower() and item.get("exe"):
+                    inferred_proc = item["exe"]
+                    break
+
+    # Step 1: If it's a real app (not a web URL or folder) and already has a visible window, focus it cleanly!
+    if not _is_url_or_dir(launch_cmd) and inferred_proc:
+        hwnd = _find_window_by_pid_strict(inferred_proc)
+        if hwnd:
+            focus_window(hwnd)
+            add_log(f"🚀 Đã bật cửa sổ đang mở: {aname or inferred_proc}", "ok")
+            return True, f"Focused {aname or inferred_proc}"
+
+    # Step 2: Launch via explicit launchCmd or automatic Windows discovery
+    cmd_to_run = launch_cmd
+    if not cmd_to_run:
+        resolved, _ = resolve_app_launch_target(aname, inferred_proc)
+        cmd_to_run = resolved
+
+    if not cmd_to_run:
+        add_log(f"⚠️ Không tìm thấy ứng dụng '{aname}' trên PC — hãy chọn bằng nút 'Chọn App đã cài' hoặc 'Duyệt file'.", "warn")
+        return False, f"App not found: {aname}"
+
+    try:
+        execute_launch_cmd(cmd_to_run)
+        add_log(f"🚀 Đã tự động mở: {aname or cmd_to_run}", "ok")
+        return True, f"Launched {aname or cmd_to_run}"
+    except Exception as e:
+        add_log(f"❌ Không mở được {aname}: {e}", "err")
+        return False, str(e)
+
+def browse_windows_file():
+    """Open native Windows OpenFileDialog (STA PowerShell) and return selected path."""
+    ps_script = r"""
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Windows.Forms
+$f = New-Object System.Windows.Forms.Form
+$f.TopMost = $true
+$dlg = New-Object System.Windows.Forms.OpenFileDialog
+$dlg.Title = 'Chon App / File de tu dong mo - Angy Birds Studio'
+$dlg.Filter = 'Apps & Shortcuts (*.exe;*.lnk;*.bat;*.cmd;*.url)|*.exe;*.lnk;*.bat;*.cmd;*.url|All Files (*.*)|*.*'
+$dlg.DereferenceLinks = $false
+if ($dlg.ShowDialog($f) -eq [System.Windows.Forms.DialogResult]::OK) {
+  Write-Output $dlg.FileName
+}
+$f.Dispose()
+"""
+    try:
+        out = subprocess.check_output(
+            ["powershell", "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-Command", ps_script],
+            stderr=subprocess.DEVNULL,
+            creationflags=0x08000000,
+            timeout=120,
+        ).decode("utf-8", errors="ignore").strip()
+        return out
+    except Exception:
+        return ""
+
 def execute_button_action(app_idx: int, btn_idx: int):
     with config_lock:
         if not (0 <= app_idx < len(config["apps"])):
@@ -525,7 +948,7 @@ def execute_button_action(app_idx: int, btn_idx: int):
                 "ok" if ok else "err"
             )
         elif atype == "launch":
-            os.startfile(val)
+            execute_launch_cmd(val)
             add_log(f"[{aname} -> {label}] Mở: {val}", "ok")
         elif atype == "media":
             ok = send_hotkey(val)
@@ -846,14 +1269,11 @@ class SerialBridge:
             self.esp_screen = 2
             self.esp_app = idx
             with config_lock:
-                aname = config["apps"][idx]["name"] if 0 <= idx < len(config["apps"]) else ""
-                lcmd = config["apps"][idx].get("launchCmd", "").strip() if 0 <= idx < len(config["apps"]) else ""
-            add_log(f"ESP32 mở thư mục ứng dụng: {aname}", "info")
-            if lcmd:
-                try:
-                    os.startfile(lcmd)
-                except Exception as e:
-                    add_log(f"Không mở được {lcmd}: {e}", "warn")
+                app_copy = dict(config["apps"][idx]) if 0 <= idx < len(config["apps"]) else None
+            if app_copy:
+                add_log(f"📱 ESP32 chọn ứng dụng: {app_copy.get('name', '')}", "info")
+                if app_copy.get("autoOpen", True):
+                    threading.Thread(target=launch_or_focus_app, args=(app_copy,), daemon=True).start()
         elif t == "state":
             self.esp_screen = int(msg.get("sc", 1))
             self.esp_app = int(msg.get("app", 0))
@@ -965,6 +1385,40 @@ def api_test():
     data = request.json or {}
     execute_button_action(int(data.get("app", 0)), int(data.get("btn", 0)))
     return jsonify({"ok": True})
+
+@app.route("/api/installed-apps")
+def api_installed_apps():
+    force = request.args.get("refresh") in ("1", "true", "yes")
+    apps = scan_installed_apps(force=force)
+    return jsonify({"ok": True, "apps": apps})
+
+@app.route("/api/browse-file", methods=["POST"])
+def api_browse_file():
+    path = browse_windows_file()
+    if not path:
+        return jsonify({"ok": False, "cancelled": True})
+    base = os.path.basename(path)
+    stem, ext = os.path.splitext(base)
+    exe = base if ext.lower() == ".exe" else ""
+    if ext.lower() == ".lnk":
+        for item in scan_installed_apps(force=False):
+            if item["launchCmd"].lower() == path.lower() and item.get("exe"):
+                exe = item["exe"]
+                break
+    return jsonify({"ok": True, "path": path, "name": stem[:12], "exe": exe})
+
+@app.route("/api/open-app", methods=["POST"])
+def api_open_app():
+    data = request.json or {}
+    app_obj = data.get("appObj")
+    if not app_obj:
+        idx = int(data.get("app", 0))
+        with config_lock:
+            app_obj = dict(config["apps"][idx]) if 0 <= idx < len(config["apps"]) else None
+    if not app_obj:
+        return jsonify({"ok": False, "message": "Invalid app slot"})
+    ok, msg = launch_or_focus_app(app_obj, force=True)
+    return jsonify({"ok": ok, "message": msg})
 
 @app.route("/api/mic/unmute", methods=["POST"])
 def api_mic_unmute():
@@ -1248,6 +1702,7 @@ if __name__ == "__main__":
     threading.Thread(target=telemetry_loop, daemon=True).start()
     threading.Thread(target=wallpaper_watch_loop, daemon=True).start()
     threading.Thread(target=auto_reconnect_loop, daemon=True).start()
+    threading.Thread(target=lambda: (time.sleep(2.5), scan_installed_apps(force=True)), daemon=True).start()
     add_log("Angy Birds Studio đã khởi động ở chế độ chạy ngầm tối ưu", "ok")
 
     if getattr(sys, "frozen", False) and not bg_mode:

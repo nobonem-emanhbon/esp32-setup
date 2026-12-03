@@ -68,9 +68,10 @@
 #### 🇻🇳 Tiếng Việt
 1. Tải và nhấp đúp **[`AngyBirds_Studio.exe`](https://github.com/nobonem-emanhbon/esp32-setup/raw/main/AngyBirds_Studio.exe)** *(không cần cài Python)*. App tự chạy ngầm, tự dò cổng COM CH340 và mở **`http://127.0.0.1:5050`**.
 2. **Chuyển ngôn ngữ (`🇻🇳 VI` / `🇬🇧 EN`):** Bấm nút trên thanh Navbar để đổi toàn bộ giao diện Việt ↔ Anh.
-3. **Tab Ứng dụng & Phím tắt (6×6):**
+3. **Tab Ứng dụng & Phím tắt (6×6) — Tự mở App khi chạm:**
    - Chọn 1 trong 6 ô ứng dụng (**Discord**, **Brave**, **VS Code** và **3 ô trống**).
-   - Chỉnh tên, màu, ký tự icon, tên tiến trình `.exe` đích (chỉ gửi phím vào đúng app đó) và 6 phím tắt bên trong → bấm **`💾 Lưu & Đồng bộ ESP32`**.
+   - **Tự động mở App khi bấm trên ESP32:** Khi chạm vào ô **Discord / Brave / VS Code** (hoặc bất kỳ app nào bạn thêm) trên ESP32, Windows sẽ tự động bật cửa sổ đang mở hoặc khởi chạy app đó ngay lập tức!
+   - **Thêm bất kỳ ứng dụng / trang web / file nào:** Bấm **`📦 Chọn App đã cài`** (quét toàn bộ ứng dụng Windows & Microsoft Store — Spotify, Steam, Chrome, Zalo, Calculator...), bấm **`📂 Duyệt file...`** để chọn file `.exe`/`.lnk`/`.bat` bất kỳ, hoặc dán link web `https://...` vào ô Đường dẫn mở App → bấm **`💾 Lưu & Đồng bộ ESP32`**.
    - *Riêng nút **Cam** (`Ctrl+Alt+C`) trong Discord:* Vào **Discord → Settings → Keybinds → Toggle Camera** → bấm **Record Keybind** → chạm thẳng nút **Cam** trên ESP32.
 4. **Tab Màn hình chính (Home 30s):**
    - Đổi **4 Theme màu** (*Warm Cream, Cyber Dark, Midnight Neon, Matcha Mint*) — đồng bộ tức thì xuống ESP32.
@@ -84,9 +85,10 @@
 #### 🇬🇧 English
 1. Download and double-click **[`AngyBirds_Studio.exe`](https://github.com/nobonem-emanhbon/esp32-setup/raw/main/AngyBirds_Studio.exe)** *(no Python required)*. It runs silently in the background, auto-detects the CH340 COM port, and opens **`http://127.0.0.1:5050`**.
 2. **Language Toggle (`🇻🇳 VI` / `🇬🇧 EN`):** Click the navbar button to switch the entire interface between Vietnamese and English.
-3. **Apps & Shortcuts Tab (6×6):**
+3. **Apps & Shortcuts Tab (6×6) — Auto-Open Apps on Tap:**
    - Pick any of the 6 app slots (**Discord**, **Brave**, **VS Code**, plus **3 empty slots**).
-   - Edit name, color, icon text, target `.exe` process (locks hotkeys strictly to that app), and 6 shortcut keys → click **`💾 Save & Sync ESP32`**.
+   - **Auto-Open on ESP32 Tap:** Tapping **Discord / Brave / VS Code** (or any custom app you add) on the ESP32 automatically focuses its open window or launches the app on Windows!
+   - **Add Any App, File, or Website:** Click **`📦 Pick Installed App`** (auto-scans all Windows desktop & Microsoft Store apps — Spotify, Steam, Chrome, Calculator, etc.), click **`📂 Browse...`** for any `.exe`/`.lnk`/file, or paste any `https://...` URL → click **`💾 Save & Sync ESP32`**.
    - *For Discord **Cam** (`Ctrl+Alt+C`):* Go to **Discord → Settings → Keybinds → Toggle Camera** → click **Record Keybind** → tap **Cam** on the ESP32.
 4. **Home Monitor Tab (30s Idle):**
    - Switch between **4 instant-sync color themes** (*Warm Cream, Cyber Dark, Midnight Neon, Matcha Mint*).

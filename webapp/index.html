@@ -286,6 +286,31 @@
     box-shadow: 0 10px 30px rgba(0,0,0,0.4); opacity: 0; pointer-events: none; transition: 0.25s; z-index: 50;
   }
   .toast.show { opacity: 1; }
+
+  /* Auto-Open & Installed App Picker Bar */
+  .app-launch-bar {
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px 12px; margin-bottom: 14px; display: flex; flex-direction: column; gap: 8px;
+  }
+  body.we-active .app-launch-bar { background: rgba(24, 35, 58, 0.72); }
+  .app-launch-top {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .app-launch-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  .app-launch-actions button { padding: 5px 10px; font-size: 12px; }
+  .picker-list {
+    max-height: 360px; overflow-y: auto; display: grid; grid-template-columns: repeat(2, 1fr);
+    gap: 8px; margin-top: 10px; padding-right: 4px;
+  }
+  @media (max-width: 600px) { .picker-list { grid-template-columns: 1fr; } }
+  .picker-item {
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 9px;
+    padding: 9px 11px; cursor: pointer; text-align: left; display: flex; flex-direction: column; gap: 2px;
+    transition: 0.12s;
+  }
+  .picker-item:hover { border-color: var(--accent); background: #243354; }
+  .picker-item b { font-size: 13px; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .picker-item small { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -406,6 +431,24 @@
         </div>
       </div>
 
+      <div class="app-launch-bar">
+        <div class="app-launch-top">
+          <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:700;cursor:pointer;color:#e2e8f0;">
+            <input id="appAutoOpen" type="checkbox" style="width:16px;height:16px;accent-color:var(--accent);" onchange="updateAppField('autoOpen', this.checked)" />
+            <span id="lblAutoOpen">🚀 Tự mở / bật cửa sổ App khi bấm trên ESP32</span>
+          </label>
+          <div class="app-launch-actions">
+            <button id="btnPickInstalled" class="btn-primary" onclick="openAppPicker()">📦 Chọn App đã cài</button>
+            <button id="btnBrowseApp" class="btn-ghost" onclick="browseAppFile()">📂 Duyệt file...</button>
+            <button id="btnTestOpenApp" class="btn-ok" onclick="testOpenApp()">▶ Mở thử</button>
+          </div>
+        </div>
+        <div class="field" style="gap:3px;">
+          <label id="lblLaunchCmd">Đường dẫn mở App / Web / File (để trống = tự tìm trên Windows)</label>
+          <input id="appLaunchCmd" placeholder="VD: https://youtube.com, C:\...\app.exe (để trống = tự tìm)" oninput="updateAppField('launchCmd', this.value)" />
+        </div>
+      </div>
+
       <div style="font-size:13px;font-weight:700;color:var(--accent);margin-bottom:6px;">
         <span id="lblBtnsInside">6 Nút phím tắt bên trong</span> <span id="editingAppLabel">Discord</span>:
       </div>
@@ -504,6 +547,22 @@
   </div>
 </div>
 
+<!-- INSTALLED APPS PICKER MODAL -->
+<div id="appPickerModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeAppPicker()">
+  <div class="modal-box" style="max-width:640px;">
+    <div class="modal-head">
+      <h2 id="pkTitle">📦 Chọn ứng dụng đã cài trên Windows</h2>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button id="pkRefreshBtn" class="btn-ghost" style="padding:6px 10px;font-size:12px;" onclick="loadInstalledApps(true)">↻ Quét lại</button>
+        <button class="btn-ghost" style="padding:6px 10px;" onclick="closeAppPicker()">✕</button>
+      </div>
+    </div>
+    <input id="pkSearch" style="width:100%;" placeholder="🔍 Tìm tên ứng dụng... (VD: Spotify, Steam, Chrome, Calculator...)" oninput="renderAppPickerList()" />
+    <div id="pkMeta" style="font-size:11.5px;color:var(--muted);margin-top:6px;"></div>
+    <div id="pkList" class="picker-list"></div>
+  </div>
+</div>
+
 <script>
 const I18N = {
   vi: {
@@ -543,7 +602,7 @@ const I18N = {
       <h3>4B. Hướng dẫn sử dụng Web App</h3>
       <ol>
         <li>Chạy <code>AngyBirds_Studio.exe</code> (tự dò cổng COM và mở <code>http://127.0.0.1:5050</code>).</li>
-        <li><b>Tab Ứng dụng &amp; Phím tắt (6×6):</b> Chọn ứng dụng (Discord, Brave, VS Code hoặc bật 3 ô trống), chỉnh tên/màu/phím tắt và tên <code>.exe</code> đích rồi bấm <b>💾 Lưu &amp; Đồng bộ ESP32</b>.</li>
+        <li><b>Tab Ứng dụng &amp; Phím tắt (6×6):</b> Chọn ứng dụng (Discord, Brave, VS Code hoặc thêm bất kỳ app/web/file nào qua nút <b>📦 Chọn App đã cài</b> / <b>📂 Duyệt file</b>). Khi chạm ô App trên ESP32, Windows sẽ <b>tự động mở hoặc bật cửa sổ App đó lên</b> ngay! Sau khi chỉnh bấm <b>💾 Lưu &amp; Đồng bộ ESP32</b>.</li>
         <li><b>Tab Màn hình chính (Home 30s):</b> Đổi 4 Theme màu (tự cập nhật tức thì), chỉnh số giây tự về màn hình thông số PC, bật/tắt CPU/GPU/RAM/Drive/Network/Time và bấm <b>📁 Thêm Icon</b> (tự Auto-Crop &amp; Auto-Downscale).</li>
         <li><b>Cân cảm ứng:</b> Nếu chạm bị lệch, bấm <b>🎯 Cân cảm ứng</b> → chạm 2 dấu <code>+</code> trên màn hình ESP32 (lưu vĩnh viễn vào Flash).</li>
       </ol>
@@ -571,6 +630,21 @@ const I18N = {
     appColor: "Màu nền",
     appTarget: "Chỉ chạy trên App (.exe)",
     appTargetPh: "VD: Discord.exe (trống = toàn PC)",
+    autoOpenLbl: "🚀 Tự mở / bật cửa sổ App khi bấm trên ESP32",
+    pickInstalledBtn: "📦 Chọn App đã cài",
+    browseAppBtn: "📂 Duyệt file...",
+    testOpenBtn: "▶ Mở thử",
+    launchCmdLbl: "Đường dẫn mở App / Web / File (để trống = tự tìm trên Windows)",
+    launchCmdPh: "VD: https://youtube.com, C:\\...\\app.exe (để trống = tự tìm theo tên)",
+    pkTitle: "📦 Chọn ứng dụng đã cài trên Windows",
+    pkRefresh: "↻ Quét lại",
+    pkSearchPh: "🔍 Tìm tên ứng dụng... (VD: Spotify, Steam, Chrome, Calculator...)",
+    pkLoading: "⏳ Đang quét danh sách ứng dụng trên Windows...",
+    pkCount: (n) => `Tìm thấy ${n} ứng dụng — bấm để tự điền vào ô hiện tại`,
+    pkEmpty: "Không tìm thấy ứng dụng phù hợp.",
+    toastAppPicked: (n) => `✅ Đã chọn "${n}" — bấm 💾 Lưu & Đồng bộ ESP32!`,
+    toastFilePicked: (n) => `📂 Đã chọn file "${n}" — bấm 💾 Lưu & Đồng bộ ESP32!`,
+    toastOpeningApp: (n) => `🚀 Đang mở: ${n}...`,
     btnsInside: "6 Nút phím tắt bên trong",
     keyTitle: (n) => `Nút #${n}`,
     enableKey: "Bật",
@@ -658,7 +732,7 @@ const I18N = {
       <h3>4B. How to Use the Web App</h3>
       <ol>
         <li>Run <code>AngyBirds_Studio.exe</code> (auto-detects COM port and opens <code>http://127.0.0.1:5050</code>).</li>
-        <li><b>Apps &amp; Shortcuts (6×6):</b> Pick any app (Discord, Brave, VS Code, or 3 empty slots), edit labels/colors/hotkeys and target <code>.exe</code>, then click <b>💾 Save &amp; Sync ESP32</b>.</li>
+        <li><b>Apps &amp; Shortcuts (6×6):</b> Pick any app (Discord, Brave, VS Code, or add any installed app/file/URL via <b>📦 Pick Installed App</b> / <b>📂 Browse</b>). Tapping an App tile on ESP32 <b>automatically launches or focuses that app</b> on Windows! Click <b>💾 Save &amp; Sync ESP32</b> when done.</li>
         <li><b>Home Monitor (30s Idle):</b> Switch between 4 instant-sync color themes, adjust idle timeout, toggle CPU/GPU/RAM/Drive/Network/Time, and click <b>📁 Add Icon</b> (auto-crops &amp; auto-downscales).</li>
         <li><b>Touch Calibration:</b> Click <b>🎯 Calibrate</b> and tap the 2 crosshairs on the ESP32 screen to save permanently to Flash.</li>
       </ol>
@@ -686,6 +760,21 @@ const I18N = {
     appColor: "Tile Color",
     appTarget: "Target App Only (.exe)",
     appTargetPh: "e.g. Discord.exe (blank = global)",
+    autoOpenLbl: "🚀 Auto-open / focus App when tapped on ESP32",
+    pickInstalledBtn: "📦 Pick Installed App",
+    browseAppBtn: "📂 Browse...",
+    testOpenBtn: "▶ Test Open",
+    launchCmdLbl: "Launch Path / URL / File (blank = auto-detect on Windows)",
+    launchCmdPh: "e.g. https://youtube.com, C:\\...\\app.exe (blank = auto-detect)",
+    pkTitle: "📦 Pick an Installed Windows App",
+    pkRefresh: "↻ Rescan",
+    pkSearchPh: "🔍 Search installed apps... (e.g. Spotify, Steam, Chrome, Calculator...)",
+    pkLoading: "⏳ Scanning installed Windows apps...",
+    pkCount: (n) => `Found ${n} apps — click one to auto-fill this slot`,
+    pkEmpty: "No matching apps found.",
+    toastAppPicked: (n) => `✅ Selected "${n}" — click 💾 Save & Sync ESP32!`,
+    toastFilePicked: (n) => `📂 Selected "${n}" — click 💾 Save & Sync ESP32!`,
+    toastOpeningApp: (n) => `🚀 Opening: ${n}...`,
     btnsInside: "6 Shortcut Buttons inside",
     keyTitle: (n) => `Key #${n}`,
     enableKey: "On",
@@ -794,6 +883,17 @@ function applyLang() {
   set("lblAppTarget", T("appTarget"));
   const tp = document.getElementById("appTargetProc");
   if (tp) tp.placeholder = T("appTargetPh");
+  set("lblAutoOpen", T("autoOpenLbl"));
+  set("btnPickInstalled", T("pickInstalledBtn"));
+  set("btnBrowseApp", T("browseAppBtn"));
+  set("btnTestOpenApp", T("testOpenBtn"));
+  set("lblLaunchCmd", T("launchCmdLbl"));
+  const lc = document.getElementById("appLaunchCmd");
+  if (lc) lc.placeholder = T("launchCmdPh");
+  set("pkTitle", T("pkTitle"));
+  set("pkRefreshBtn", T("pkRefresh"));
+  const ps = document.getElementById("pkSearch");
+  if (ps) ps.placeholder = T("pkSearchPh");
   set("lblBtnsInside", T("btnsInside"));
   set("lblIdleSec", T("idleSec"));
   set("lblTheme", T("theme"));
@@ -1101,6 +1201,131 @@ async function testBtn(bIdx) {
   toast(`⚡ ${cfg.apps[selectedApp].btns[bIdx].label}`);
 }
 
+let installedAppsCache = [];
+const APP_PALETTE = ["#10B981", "#8B5CF6", "#EC4899", "#F59E0B", "#0EA5E9", "#EF4444", "#14B8A6", "#6366F1"];
+
+function makeShortIcon(name) {
+  const clean = (name || "").replace(/[^A-Za-z0-9 ]+/g, " ").trim();
+  const words = clean.split(/\s+/).filter(Boolean);
+  if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return "AP";
+}
+
+function shortenAppName(name) {
+  const n = (name || "").trim();
+  const map = {
+    "visual studio code": "VS Code",
+    "google chrome": "Chrome",
+    "microsoft edge": "Edge",
+    "obs studio": "OBS",
+    "command prompt": "CMD",
+    "windows terminal": "Terminal"
+  };
+  const low = n.toLowerCase();
+  if (map[low]) return map[low];
+  return n.slice(0, 12).trim();
+}
+
+async function openAppPicker() {
+  document.getElementById("appPickerModal").classList.remove("hidden");
+  document.getElementById("pkSearch").value = "";
+  setTimeout(() => document.getElementById("pkSearch").focus(), 40);
+  await loadInstalledApps(installedAppsCache.length === 0);
+}
+
+function closeAppPicker() {
+  document.getElementById("appPickerModal").classList.add("hidden");
+}
+
+async function loadInstalledApps(force = false) {
+  const meta = document.getElementById("pkMeta");
+  const list = document.getElementById("pkList");
+  meta.textContent = T("pkLoading");
+  if (force || !installedAppsCache.length) {
+    list.innerHTML = "";
+    try {
+      const res = await api("/api/installed-apps" + (force ? "?refresh=1" : ""));
+      if (res.ok && Array.isArray(res.apps)) installedAppsCache = res.apps;
+    } catch (e) {}
+  }
+  renderAppPickerList();
+}
+
+function renderAppPickerList() {
+  const q = (document.getElementById("pkSearch").value || "").trim().toLowerCase();
+  const filtered = installedAppsCache.filter(x =>
+    !q || x.name.toLowerCase().includes(q) || (x.exe || "").toLowerCase().includes(q)
+  );
+  document.getElementById("pkMeta").textContent = T("pkCount", filtered.length);
+  const list = document.getElementById("pkList");
+  list.innerHTML = "";
+  if (!filtered.length) {
+    list.innerHTML = `<div style="grid-column:1/-1;color:var(--muted);padding:16px;text-align:center;">${T("pkEmpty")}</div>`;
+    return;
+  }
+  filtered.slice(0, 120).forEach(item => {
+    const btn = document.createElement("button");
+    btn.className = "picker-item";
+    const bEl = document.createElement("b");
+    bEl.textContent = item.name;
+    const sEl = document.createElement("small");
+    sEl.textContent = item.exe ? item.exe : (item.source === "startapp" ? "Windows / Store App" : "Shortcut (.lnk)");
+    btn.appendChild(bEl);
+    btn.appendChild(sEl);
+    btn.onclick = () => pickInstalledApp(item);
+    list.appendChild(btn);
+  });
+}
+
+function pickInstalledApp(item) {
+  const a = cfg.apps[selectedApp];
+  a.enabled = true;
+  a.autoOpen = true;
+  a.name = shortenAppName(item.name);
+  a.icon = makeShortIcon(a.name);
+  a.targetProcess = item.exe || "";
+  a.launchCmd = item.launchCmd || "";
+  if (!a.color || a.color.toLowerCase() === "#334155") {
+    a.color = APP_PALETTE[selectedApp % APP_PALETTE.length];
+  }
+  closeAppPicker();
+  renderAppEditor();
+  renderPreview();
+  toast(T("toastAppPicked", a.name));
+}
+
+async function browseAppFile() {
+  try {
+    const res = await api("/api/browse-file", "POST");
+    if (!res.ok) return;
+    const a = cfg.apps[selectedApp];
+    a.enabled = true;
+    a.autoOpen = true;
+    a.launchCmd = res.path;
+    if (res.exe) a.targetProcess = res.exe;
+    if (!a.name || a.name.startsWith("Slot ")) {
+      a.name = shortenAppName(res.name || "My App");
+      a.icon = makeShortIcon(a.name);
+    }
+    if (!a.color || a.color.toLowerCase() === "#334155") {
+      a.color = APP_PALETTE[selectedApp % APP_PALETTE.length];
+    }
+    renderAppEditor();
+    renderPreview();
+    toast(T("toastFilePicked", a.name));
+  } catch (e) {
+    toast("❌ Error opening file dialog");
+  }
+}
+
+async function testOpenApp() {
+  const a = cfg.apps[selectedApp];
+  toast(T("toastOpeningApp", a.name || a.launchCmd || "App"));
+  const res = await api("/api/open-app", "POST", { app: selectedApp, appObj: a });
+  if (!res.ok) toast("⚠️ " + (res.message || "Could not open app"));
+}
+
 function renderAll() {
   renderAppSelector();
   renderAppEditor();
@@ -1130,6 +1355,8 @@ function renderAppEditor() {
   document.getElementById("appIcon").value = a.icon;
   document.getElementById("appColor").value = a.color;
   document.getElementById("appTargetProc").value = a.targetProcess || "";
+  document.getElementById("appAutoOpen").checked = (a.autoOpen !== false);
+  document.getElementById("appLaunchCmd").value = a.launchCmd || "";
   document.getElementById("editingAppLabel").textContent = a.name;
 
   const list = document.getElementById("btnList");
