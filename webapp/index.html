@@ -515,7 +515,7 @@ const I18N = {
     wTime: "🕒 Đồng hồ & Ngày tháng",
     wIcon: "🖼️ Ô Icon tùy chỉnh (Góc phải)",
     customIconTitle: "🖼️ Icon tùy chỉnh trên Màn hình chính ESP32",
-    customIconSub: "Chọn ảnh PNG/JPG/WebP bất kỳ để gắn vào góc phải (82×66px)",
+    customIconSub: "Chọn ảnh bất kỳ — tự động Auto-Crop viền thừa & Auto-Downscale xuống 82×66px",
     addIcon: "📁 Thêm Icon",
     clearIcon: "🗑️ Xóa Icon",
     logHeader: "Nhật ký hoạt động trực tiếp:",
@@ -605,7 +605,7 @@ const I18N = {
     wTime: "🕒 Clock & Date",
     wIcon: "🖼️ Custom Icon Slot (Right)",
     customIconTitle: "🖼️ Custom Icon on ESP32 Home Screen",
-    customIconSub: "Upload any PNG/JPG/WebP image for the right card (82×66px)",
+    customIconSub: "Upload any image — auto-crops borders & auto-downscales cleanly to 82×66px",
     addIcon: "📁 Add Icon",
     clearIcon: "🗑️ Clear Icon",
     logHeader: "Live Activity Log:",
@@ -832,7 +832,7 @@ async function uploadCustomIcon(inputEl) {
     cfg.home.widgets.cat = true;
     renderHomeEditor();
     renderPreview();
-    toast("✅ Icon OK!");
+    toast(`✅ Auto-Crop & Downscale: ${res.orig || ''} → 82×66 (${res.kb || ''} KB)`);
   } else {
     toast("❌ " + (res.message || "Error"));
   }

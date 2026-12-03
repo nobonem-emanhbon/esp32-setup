@@ -30,7 +30,7 @@ import serial.tools.list_ports
 from flask import Flask, Response, jsonify, request, send_file, send_from_directory
 
 try:
-    from PIL import Image, ImageEnhance, ImageOps
+    from PIL import Image, ImageChops, ImageEnhance, ImageOps
     HAS_PIL = True
 except Exception:
     HAS_PIL = False
@@ -957,6 +957,46 @@ def api_icon_jpg():
             return Response(f.read(), mimetype="image/jpeg", headers={"Cache-Control": "no-store"})
     return ("Not found", 404)
 
+def smart_autocrop_and_downscale(im, target_w: int, target_h: int, bg_rgb=(30, 41, 59), max_bytes: int = 4500):
+    """EXIF orient -> auto-trim transparent/solid borders -> center-crop to aspect -> Lanczos downscale + auto-size JPEG."""
+    im = ImageOps.exif_transpose(im)
+    orig_w, orig_h = im.size
+
+    # 1. Auto-trim transparent borders (for PNG/WebP icons & stickers)
+    if im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info):
+        rgba = im.convert("RGBA")
+        alpha_bbox = rgba.getchannel("A").getbbox()
+        if alpha_bbox:
+            rgba = rgba.crop(alpha_bbox)
+        canvas = Image.new("RGBA", rgba.size, bg_rgb + (255,))
+        im = Image.alpha_composite(canvas, rgba).convert("RGB")
+    else:
+        im = im.convert("RGB")
+        # Auto-trim uniform solid border (if >= 10% margin on edges)
+        bg = Image.new("RGB", im.size, im.getpixel((0, 0)))
+        diff = ImageChops.difference(im, bg)
+        diff = ImageChops.add(diff, diff, 2.0, -18)
+        bbox = diff.getbbox()
+        if bbox and (bbox[2] - bbox[0]) > 16 and (bbox[3] - bbox[1]) > 16:
+            im = im.crop(bbox)
+
+    # 2. Smart center auto-crop to exact target aspect ratio + Lanczos downscale
+    im = ImageOps.fit(im, (target_w, target_h), method=Image.Resampling.LANCZOS, centering=(0.5, 0.5))
+
+    # 3. Mild sharpen after heavy downscaling so small icons stay crisp on 2.8" LCD
+    if orig_w > target_w * 2 or orig_h > target_h * 2:
+        im = ImageEnhance.Sharpness(im).enhance(1.15)
+
+    # 4. Auto-downscale JPEG quality if needed to keep ESP32 transfer blazing fast
+    data = b""
+    for q in (88, 80, 72, 62):
+        out = io.BytesIO()
+        im.save(out, format="JPEG", quality=q, optimize=True, progressive=False)
+        data = out.getvalue()
+        if len(data) <= max_bytes:
+            break
+    return data, (orig_w, orig_h)
+
 @app.route("/api/icon/upload", methods=["POST"])
 def api_icon_upload():
     global icon_version
@@ -966,21 +1006,11 @@ def api_icon_upload():
         return jsonify({"ok": False, "message": "Chưa chọn file ảnh!"})
     f = request.files["file"]
     try:
+        with config_lock:
+            th = int(config.get("home", {}).get("theme", 0))
+        bg_rgb = [(236, 227, 212), (30, 41, 59), (33, 28, 50), (209, 250, 229)][th % 4]
         with Image.open(f.stream) as im:
-            if im.mode in ("RGBA", "LA", "P"):
-                rgba = im.convert("RGBA")
-                # Pick matching card background color for transparent PNGs
-                with config_lock:
-                    th = int(config.get("home", {}).get("theme", 0))
-                bg_rgb = [(236, 227, 212), (30, 41, 59), (33, 28, 50), (209, 250, 229)][th % 4]
-                canvas = Image.new("RGBA", rgba.size, bg_rgb + (255,))
-                im = Image.alpha_composite(canvas, rgba).convert("RGB")
-            else:
-                im = im.convert("RGB")
-            im = ImageOps.fit(im, (82, 66), method=Image.Resampling.LANCZOS)
-            out = io.BytesIO()
-            im.save(out, format="JPEG", quality=85, optimize=True, progressive=False)
-            data = out.getvalue()
+            data, (ow, oh) = smart_autocrop_and_downscale(im, 82, 66, bg_rgb=bg_rgb, max_bytes=4500)
         with open(ICON_CACHE_PATH, "wb") as fp:
             fp.write(data)
         icon_version = int(time.time())
@@ -989,7 +1019,9 @@ def api_icon_upload():
             save_config(config)
         if bridge.connected:
             threading.Thread(target=bridge.push_custom_icon, args=(data,), daemon=True).start()
-        return jsonify({"ok": True, "hasIcon": True, "iconVer": icon_version})
+        kb = round(len(data) / 1024.0, 1)
+        add_log(f"🖼️ Auto-crop & downscale Icon: {ow}×{oh} → 82×66 ({kb} KB)", "ok")
+        return jsonify({"ok": True, "hasIcon": True, "iconVer": icon_version, "orig": f"{ow}×{oh}", "kb": kb})
     except Exception as e:
         add_log(f"Lỗi tải Icon: {e}", "err")
         return jsonify({"ok": False, "message": str(e)})
@@ -1010,6 +1042,19 @@ def api_icon_clear():
 def api_we_media():
     path, kind, title = detect_wallpaper_engine_main()
     if path and os.path.isfile(path):
+        ext = os.path.splitext(path)[1].lower()
+        # Keep animated GIFs & videos streaming natively; auto-crop & downscale huge static images (>1920px)
+        if kind == "image" and ext in (".jpg", ".jpeg", ".png", ".webp", ".bmp") and HAS_PIL:
+            try:
+                with Image.open(path) as im:
+                    im = ImageOps.exif_transpose(im)
+                    if im.width > 1920 or im.height > 1080:
+                        im = ImageOps.fit(im.convert("RGB"), (1920, 1080), method=Image.Resampling.LANCZOS)
+                        out = io.BytesIO()
+                        im.save(out, format="JPEG", quality=82, optimize=True)
+                        return Response(out.getvalue(), mimetype="image/jpeg", headers={"Cache-Control": "no-store"})
+            except Exception:
+                pass
         mime, _ = mimetypes.guess_type(path)
         if not mime:
             mime = "video/mp4" if kind == "video" else "image/jpeg"
