@@ -382,6 +382,18 @@
         Bật / Tắt các thông số trên Màn hình chính:
       </div>
       <div class="widget-grid" id="widgetToggles"></div>
+
+      <div class="switch-row" style="margin-top:10px;">
+        <div>
+          <div style="font-size:13px;font-weight:700;">🖼️ Icon tùy chỉnh trên Màn hình chính</div>
+          <small style="color:var(--muted);font-size:11px;">Chọn bất kỳ ảnh PNG/JPG/WebP nào từ máy tính để gắn vào góc phải (82×66px)</small>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input id="iconFileInput" type="file" accept="image/*" style="display:none;" onchange="uploadCustomIcon(this)" />
+          <button class="btn-primary" onclick="document.getElementById('iconFileInput').click()">📁 Thêm Icon</button>
+          <button class="btn-ghost" onclick="clearCustomIcon()">🗑️ Xóa Icon</button>
+        </div>
+      </div>
     </div>
 
     <!-- TAB 3: LOGS & GUIDE -->
@@ -405,6 +417,8 @@ let selectedApp = 0;
 let previewMode = 1; // 0=Home, 1=Apps, 2=Actions
 let connected = false;
 let bgVer = Date.now();
+let hasCustomIcon = false;
+let iconVer = Date.now();
 let liveStats = {
   cp: 14, ct: 46, cw: 19.7, gp: 32, gt: 40, gw: 5.6,
   ru: 11.2, rt: 23.2, dc: 58, nu: 12.4, nd: 145.2,
@@ -491,6 +505,35 @@ async function startCalibration() {
 async function unmuteSystemMic() {
   const res = await api("/api/mic/unmute", "POST");
   if (res.ok) toast("🎤 Đã mở khóa lại Mic hệ thống Windows!");
+}
+
+async function uploadCustomIcon(inputEl) {
+  if (!inputEl.files || !inputEl.files.length) return;
+  const fd = new FormData();
+  fd.append("file", inputEl.files[0]);
+  toast("🖼️ Đang xử lý & đẩy Icon xuống ESP32...");
+  const res = await fetch("/api/icon/upload", { method: "POST", body: fd }).then(r => r.json());
+  inputEl.value = "";
+  if (res.ok) {
+    hasCustomIcon = true;
+    iconVer = res.iconVer || Date.now();
+    cfg.home.widgets.cat = true;
+    renderHomeEditor();
+    renderPreview();
+    toast("✅ Đã thêm Icon tùy chỉnh lên màn hình ESP32!");
+  } else {
+    toast("❌ Lỗi tải Icon: " + (res.message || "Không hợp lệ"));
+  }
+}
+
+async function clearCustomIcon() {
+  const res = await api("/api/icon/clear", "POST");
+  if (res.ok) {
+    hasCustomIcon = false;
+    iconVer = res.iconVer || Date.now();
+    renderPreview();
+    toast("🗑️ Đã xóa Icon tùy chỉnh!");
+  }
 }
 
 async function toggleSyncBg(enabled) {
@@ -681,7 +724,7 @@ function renderHomeEditor() {
     ["drive", "💾 Ổ cứng Drive C: (%)"],
     ["net", "🌐 Mạng (Upload / Download kB/s)"],
     ["time", "🕒 Đồng hồ & Ngày tháng"],
-    ["cat", "🐱 Mascot Mèo dễ thương"]
+    ["cat", "🖼️ Ô Icon tùy chỉnh (Góc phải)"]
   ];
   const box = document.getElementById("widgetToggles");
   box.innerHTML = "";
@@ -734,24 +777,11 @@ function renderPreview() {
             </div>
           </div>
           ${w.cat ? `
-          <div class="h-box" style="align-items:center;justify-content:center;padding:2px;">
-            <svg width="74" height="62" viewBox="0 0 80 68">
-              <rect x="55" y="34" width="16" height="8" rx="4" fill="#b0b0ba" stroke="#5e3a24" stroke-width="2"/>
-              <ellipse cx="42" cy="40" rx="22" ry="16" fill="#fff" stroke="#5e3a24" stroke-width="2"/>
-              <circle cx="53" cy="36" r="6" fill="#b0b0ba"/>
-              <polygon points="17,22 21,8 28,16" fill="#a88060" stroke="#5e3a24" stroke-width="2"/>
-              <polygon points="34,16 41,8 44,22" fill="#a88060" stroke="#5e3a24" stroke-width="2"/>
-              <circle cx="31" cy="27" r="15" fill="#fff" stroke="#5e3a24" stroke-width="2"/>
-              <ellipse cx="32" cy="18" rx="7" ry="4" fill="#a88060"/>
-              <circle cx="25" cy="27" r="2.2" fill="#5e3a24"/>
-              <circle cx="36" cy="27" r="2.2" fill="#5e3a24"/>
-              <circle cx="21" cy="31" r="2.5" fill="#f8a5af"/>
-              <circle cx="40" cy="31" r="2.5" fill="#f8a5af"/>
-              <path d="M29 31 Q30.5 33 32 31" fill="none" stroke="#5e3a24" stroke-width="1.6"/>
-              <rect x="24" y="52" width="8" height="6" rx="3" fill="#fff" stroke="#5e3a24" stroke-width="2"/>
-              <rect x="37" y="52" width="8" height="6" rx="3" fill="#fff" stroke="#5e3a24" stroke-width="2"/>
-              <rect x="51" y="51" width="8" height="6" rx="3" fill="#fff" stroke="#5e3a24" stroke-width="2"/>
-            </svg>
+          <div class="h-box" style="align-items:center;justify-content:center;padding:2px;cursor:pointer;"
+               title="Bấm để chọn Icon tùy chỉnh" onclick="document.getElementById('iconFileInput').click()">
+            ${hasCustomIcon
+              ? `<img src="/api/icon.jpg?v=${iconVer}" style="width:82px;height:66px;object-fit:cover;border-radius:5px;" />`
+              : `<div style="text-align:center;color:var(--lmut);line-height:1.1;"><div style="font-size:20px;font-weight:700;">+</div><div style="font-size:9px;font-weight:700;">ICON</div></div>`}
           </div>` : ''}
         </div>
         <div class="h-row3">
@@ -825,12 +855,14 @@ async function pollStatus() {
     const data = await api("/api/status");
     liveStats = data.stats;
     setConnUI(data.connected, data.port);
-    if (data.bgVer && data.bgVer !== bgVer) {
-      bgVer = data.bgVer;
-      renderPreview();
-    } else if (previewMode === 0) {
-      renderPreview();
+    let needRedraw = (previewMode === 0);
+    if (data.bgVer && data.bgVer !== bgVer) { bgVer = data.bgVer; needRedraw = true; }
+    if (typeof data.hasIcon === "boolean" && (data.hasIcon !== hasCustomIcon || data.iconVer !== iconVer)) {
+      hasCustomIcon = data.hasIcon;
+      iconVer = data.iconVer || iconVer;
+      needRedraw = true;
     }
+    if (needRedraw) renderPreview();
 
     if (data.mic) {
       const m = data.mic;

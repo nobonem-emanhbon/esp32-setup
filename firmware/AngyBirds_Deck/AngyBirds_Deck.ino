@@ -100,13 +100,14 @@ int activeApp = 0;
 unsigned long lastActivityMs = 0;
 unsigned long lastTouchMs = 0;
 unsigned long lastSysRxMs = 0;
-unsigned long lastBlinkMs = 0;
-bool catBlink = false;
 bool homeStaticDrawn = false;
 bool spiffsReady = false;
 bool bgEnabled = false;
 bool bgReceiving = false;
 File bgFile;
+bool iconEnabled = false;
+bool icReceiving = false;
+File icFile;
 
 String serialBuf = "";
 
@@ -326,6 +327,7 @@ void loadConfigFromFlash() {
     prefs.getBytes("cal", &touchCal, sizeof(TouchCal));
   }
   bgEnabled = prefs.getBool("bgon", false);
+  iconEnabled = prefs.getBool("iconon", false);
   prefs.end();
 }
 
@@ -333,6 +335,13 @@ void saveBgFlag(bool on) {
   bgEnabled = on;
   prefs.begin("angydeck", false);
   prefs.putBool("bgon", on);
+  prefs.end();
+}
+
+void saveIconFlag(bool on) {
+  iconEnabled = on;
+  prefs.begin("angydeck", false);
+  prefs.putBool("iconon", on);
   prefs.end();
 }
 
@@ -349,68 +358,17 @@ void drawCalCrosshair(int cx, int cy, const char* msg) {
   tft.drawString(msg, 160, 128, 2);
 }
 
-// ---------------- Cute Vector Cat Mascot ----------------
-void drawCatMascot(int x, int y, int w, int h, struct ThemePalette &p, bool blinking) {
-  int cx = x + w / 2;
-  int cy = y + h / 2 + 4;
-
-  // Card background refresh inside mascot area (skip when wallpaper is active!)
-  if (!hasWallpaper()) {
-    tft.fillRoundRect(x + 2, y + 2, w - 4, h - 4, 6, p.card);
-  }
-
-  uint16_t white   = TFT_WHITE;
-  uint16_t outline = p.text;
-  uint16_t brown   = tft.color565(168, 128, 96);
-  uint16_t grey    = tft.color565(175, 175, 185);
-  uint16_t pink    = tft.color565(248, 165, 175);
-
-  // Tail
-  tft.fillRoundRect(cx + 18, cy + 4, 14, 7, 3, grey);
-  tft.drawRoundRect(cx + 18, cy + 4, 14, 7, 3, outline);
-
-  // Chubby body
-  tft.fillEllipse(cx + 2, cy + 8, 22, 16, white);
-  tft.drawEllipse(cx + 2, cy + 8, 22, 16, outline);
-  // Grey back spot
-  tft.fillCircle(cx + 13, cy + 4, 6, grey);
-
-  // Head
-  tft.fillCircle(cx - 8, cy - 6, 15, white);
-  tft.drawCircle(cx - 8, cy - 6, 15, outline);
-
-  // Ears
-  tft.fillTriangle(cx - 21, cy - 13, cx - 17, cy - 26, cx - 10, cy - 19, brown);
-  tft.drawTriangle(cx - 21, cy - 13, cx - 17, cy - 26, cx - 10, cy - 19, outline);
-  tft.fillTriangle(cx - 5, cy - 19, cx + 2, cy - 26, cx + 5, cy - 13, brown);
-  tft.drawTriangle(cx - 5, cy - 19, cx + 2, cy - 26, cx + 5, cy - 13, outline);
-
-  // Forehead patch
-  tft.fillEllipse(cx - 6, cy - 15, 7, 4, brown);
-
-  // Eyes
-  if (blinking) {
-    tft.drawFastHLine(cx - 16, cy - 6, 4, outline);
-    tft.drawFastHLine(cx - 5,  cy - 6, 4, outline);
+// ---------------- Custom User Icon Slot (88x72) ----------------
+void drawCustomIconSlot(int x, int y, int w, int h, struct ThemePalette &p) {
+  if (iconEnabled && spiffsReady && SPIFFS.exists("/icon.jpg")) {
+    TJpgDec.drawFsJpg(x + 3, y + 3, "/icon.jpg");
   } else {
-    tft.fillCircle(cx - 14, cy - 6, 2, outline);
-    tft.fillCircle(cx - 3,  cy - 6, 2, outline);
+    tft.setTextDatum(MC_DATUM);
+    if (hasWallpaper()) tft.setTextColor(tft.color565(203, 213, 225));
+    else tft.setTextColor(p.muted, p.card);
+    tft.drawString("+", x + w / 2, y + h / 2 - 10, 4);
+    tft.drawString("ICON", x + w / 2, y + h / 2 + 16, 1);
   }
-
-  // Blush cheeks + tiny mouth
-  tft.fillCircle(cx - 17, cy - 2, 2, pink);
-  tft.fillCircle(cx,      cy - 2, 2, pink);
-  tft.drawPixel(cx - 9, cy - 2, outline);
-  tft.drawPixel(cx - 8, cy - 1, outline);
-  tft.drawPixel(cx - 7, cy - 2, outline);
-
-  // Tiny paws
-  tft.fillRoundRect(cx - 14, cy + 20, 7, 5, 2, white);
-  tft.drawRoundRect(cx - 14, cy + 20, 7, 5, 2, outline);
-  tft.fillRoundRect(cx - 2,  cy + 20, 7, 5, 2, white);
-  tft.drawRoundRect(cx - 2,  cy + 20, 7, 5, 2, outline);
-  tft.fillRoundRect(cx + 12, cy + 19, 7, 5, 2, white);
-  tft.drawRoundRect(cx + 12, cy + 19, 7, 5, 2, outline);
 }
 
 // ---------------- Progress Bar Helper ----------------
@@ -469,8 +427,8 @@ void drawHomeStatic() {
   }
   if (showCat) {
     if (!wp) tft.fillRoundRect(226, 90, 88, 72, 8, p.card);
+    drawCustomIconSlot(226, 90, 88, 72, p);
     tft.drawRoundRect(226, 90, 88, 72, 8, bd);
-    drawCatMascot(226, 90, 88, 72, p, catBlink);
   }
 
   // Row 3: DRIVE C: (6,168,94,66), NETWORK (106,168,104,66), TIME (216,168,98,66)
@@ -789,7 +747,7 @@ void processSerialLine(const String &line) {
   }
 
   if (strcmp(type, "sys") == 0) {
-    if (bgReceiving) return;
+    if (bgReceiving || icReceiving) return;
     stats.cpuPct   = doc["cp"] | stats.cpuPct;
     stats.cpuTemp  = doc["ct"] | stats.cpuTemp;
     stats.cpuPower = doc["cw"] | stats.cpuPower;
@@ -936,6 +894,49 @@ void processSerialLine(const String &line) {
     homeStaticDrawn = false;
     if (calStep == 0) switchScreen(curScreen);
     Serial.println("{\"t\":\"ack\",\"what\":\"bgoff\"}");
+    return;
+  }
+
+  if (strcmp(type, "icstart") == 0) {
+    if (spiffsReady) {
+      if (icFile) icFile.close();
+      icFile = SPIFFS.open("/icon.jpg", FILE_WRITE);
+      icReceiving = (bool)icFile;
+    }
+    Serial.println("{\"t\":\"ack\",\"what\":\"icstart\"}");
+    return;
+  }
+
+  if (strcmp(type, "icc") == 0) {
+    if (icReceiving && icFile) {
+      const char* d = doc["d"] | "";
+      uint8_t raw[360];
+      size_t n = b64Decode(d, raw, sizeof(raw));
+      if (n > 0) icFile.write(raw, n);
+    }
+    return;
+  }
+
+  if (strcmp(type, "icend") == 0) {
+    if (icFile) icFile.close();
+    icReceiving = false;
+    saveIconFlag(true);
+    homeCfg.mask |= (1 << 6);
+    saveConfigToFlash();
+    homeStaticDrawn = false;
+    if (calStep == 0) switchScreen(curScreen);
+    Serial.println("{\"t\":\"ack\",\"what\":\"icend\"}");
+    return;
+  }
+
+  if (strcmp(type, "icclr") == 0) {
+    if (icFile) icFile.close();
+    icReceiving = false;
+    if (spiffsReady && SPIFFS.exists("/icon.jpg")) SPIFFS.remove("/icon.jpg");
+    saveIconFlag(false);
+    homeStaticDrawn = false;
+    if (calStep == 0) switchScreen(curScreen);
+    Serial.println("{\"t\":\"ack\",\"what\":\"icclr\"}");
     return;
   }
 }
@@ -1092,22 +1093,6 @@ void loop() {
   if (calStep == 0 && curScreen != SCREEN_HOME && homeCfg.idleSec > 0) {
     if (millis() - lastActivityMs >= (unsigned long)homeCfg.idleSec * 1000UL) {
       switchScreen(SCREEN_HOME);
-    }
-  }
-
-  // 4. Cute Cat Blink Animation on Home Monitor
-  if (curScreen == SCREEN_HOME && (homeCfg.mask & (1 << 6))) {
-    unsigned long now = millis();
-    if (!catBlink && now - lastBlinkMs > 3800) {
-      catBlink = true;
-      lastBlinkMs = now;
-      ThemePalette p = getPalette(homeCfg.theme);
-      drawCatMascot(226, 90, 88, 72, p, true);
-    } else if (catBlink && now - lastBlinkMs > 180) {
-      catBlink = false;
-      lastBlinkMs = now;
-      ThemePalette p = getPalette(homeCfg.theme);
-      drawCatMascot(226, 90, 88, 72, p, false);
     }
   }
 }

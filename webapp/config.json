@@ -386,7 +386,7 @@
   "home": {
     "idleSec": 30,
     "rotation": 1,
-    "theme": 0,
+    "theme": 1,
     "title": "ANGY BIRDS",
     "touchFlip": 0,
     "widgets": {

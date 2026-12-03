@@ -41,6 +41,7 @@ except Exception:
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_PATH = os.path.join(BASE_DIR, "config.json")
 BG_CACHE_PATH = os.path.join(BASE_DIR, "bg_cache.jpg")
+ICON_CACHE_PATH = os.path.join(BASE_DIR, "custom_icon.jpg")
 GITHUB_URL = "https://github.com/nobonem-emanhbon/esp32-setup"
 
 app = Flask(__name__, static_folder=BASE_DIR)
@@ -325,6 +326,7 @@ def set_system_mic_mute(mute: bool):
 bg_state_lock = threading.Lock()
 last_bg_hash = ""
 bg_version = int(time.time())
+icon_version = int(time.time())
 
 def get_main_display_wallpaper_path():
     """Detect Windows Main Display wallpaper (Monitor 0 on multi-monitor setups)."""
@@ -675,6 +677,33 @@ class SerialBridge:
             add_log("🎨 Đã tắt đồng bộ hình nền PC — quay về Theme màu mặc định.", "info")
         return True
 
+    def push_custom_icon(self, jpeg_bytes: bytes):
+        if not self.connected or not jpeg_bytes:
+            return False
+        self.bg_busy = True
+        try:
+            self.send_json({"t": "icstart", "sz": len(jpeg_bytes)})
+            time.sleep(0.10)
+            chunk_size = 240
+            for i in range(0, len(jpeg_bytes), chunk_size):
+                chunk = jpeg_bytes[i:i + chunk_size]
+                b64 = base64.b64encode(chunk).decode("ascii")
+                if not self.send_json({"t": "icc", "d": b64}):
+                    return False
+                time.sleep(0.022)
+            time.sleep(0.08)
+            self.send_json({"t": "icend"})
+            add_log(f"🖼️ Đã lưu & hiển thị Icon tùy chỉnh ({round(len(jpeg_bytes)/1024, 1)} KB) lên ESP32!", "ok")
+            return True
+        finally:
+            self.bg_busy = False
+
+    def clear_custom_icon(self):
+        if self.connected:
+            self.send_json({"t": "icclr"})
+            add_log("🗑️ Đã xóa Icon tùy chỉnh trên ESP32.", "info")
+        return True
+
     def _read_loop(self):
         while self.running:
             line = None
@@ -817,6 +846,62 @@ def api_mic_unmute():
     add_log("🎤 Đã bật lại Mic hệ thống Windows!" if ok else "Không thể điều khiển Mic hệ thống", "ok" if ok else "err")
     return jsonify({"ok": ok, "mic": get_mic_status()})
 
+@app.route("/api/icon.jpg")
+def api_icon_jpg():
+    if os.path.isfile(ICON_CACHE_PATH):
+        with open(ICON_CACHE_PATH, "rb") as f:
+            return Response(f.read(), mimetype="image/jpeg", headers={"Cache-Control": "no-store"})
+    return ("Not found", 404)
+
+@app.route("/api/icon/upload", methods=["POST"])
+def api_icon_upload():
+    global icon_version
+    if not HAS_PIL:
+        return jsonify({"ok": False, "message": "Chưa cài thư viện Pillow!"})
+    if "file" not in request.files:
+        return jsonify({"ok": False, "message": "Chưa chọn file ảnh!"})
+    f = request.files["file"]
+    try:
+        with Image.open(f.stream) as im:
+            if im.mode in ("RGBA", "LA", "P"):
+                rgba = im.convert("RGBA")
+                # Pick matching card background color for transparent PNGs
+                with config_lock:
+                    th = int(config.get("home", {}).get("theme", 0))
+                bg_rgb = [(236, 227, 212), (30, 41, 59), (33, 28, 50), (209, 250, 229)][th % 4]
+                canvas = Image.new("RGBA", rgba.size, bg_rgb + (255,))
+                im = Image.alpha_composite(canvas, rgba).convert("RGB")
+            else:
+                im = im.convert("RGB")
+            im = ImageOps.fit(im, (82, 66), method=Image.Resampling.LANCZOS)
+            out = io.BytesIO()
+            im.save(out, format="JPEG", quality=85, optimize=True, progressive=False)
+            data = out.getvalue()
+        with open(ICON_CACHE_PATH, "wb") as fp:
+            fp.write(data)
+        icon_version = int(time.time())
+        with config_lock:
+            config["home"]["widgets"]["cat"] = True
+            save_config(config)
+        if bridge.connected:
+            threading.Thread(target=bridge.push_custom_icon, args=(data,), daemon=True).start()
+        return jsonify({"ok": True, "hasIcon": True, "iconVer": icon_version})
+    except Exception as e:
+        add_log(f"Lỗi tải Icon: {e}", "err")
+        return jsonify({"ok": False, "message": str(e)})
+
+@app.route("/api/icon/clear", methods=["POST"])
+def api_icon_clear():
+    global icon_version
+    if os.path.isfile(ICON_CACHE_PATH):
+        try:
+            os.remove(ICON_CACHE_PATH)
+        except Exception:
+            pass
+    icon_version = int(time.time())
+    bridge.clear_custom_icon()
+    return jsonify({"ok": True, "hasIcon": False, "iconVer": icon_version})
+
 @app.route("/api/bg.jpg")
 def api_bg_jpg():
     if not os.path.isfile(BG_CACHE_PATH):
@@ -892,6 +977,8 @@ def api_status():
         "mic": get_mic_status(),
         "syncBg": sync_bg,
         "bgVer": bg_version,
+        "hasIcon": os.path.isfile(ICON_CACHE_PATH),
+        "iconVer": icon_version,
         "githubUrl": GITHUB_URL,
         "logs": list(event_logs)[:25]
     })
