@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Ảngy Birds — ESP32 Smart Stream Deck</title>
+<style>
+  :root { --bg: #0b1120; --panel: #131c31; --border: #273452; --text: #f1f5f9; --muted: #94a3b8; --accent: #38bdf8; }
+  * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+  body { margin: 0; background: radial-gradient(circle at top, #172554 0%, #0b1120 55%); color: var(--text); min-height: 100vh; }
+  nav {
+    max-width: 1100px; margin: 0 auto; padding: 18px 24px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; font-weight: 800; font-size: 20px; }
+  .logo {
+    width: 40px; height: 40px; border-radius: 10px;
+    background: linear-gradient(135deg, #f43f5e, #f59e0b);
+    display: grid; place-items: center; color: #fff; font-weight: 900;
+  }
+  .nav-actions { display: flex; gap: 10px; align-items: center; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px; text-decoration: none;
+    padding: 10px 18px; border-radius: 10px; font-weight: 700; font-size: 14px;
+    border: 1px solid var(--border); color: #fff; background: var(--panel); cursor: pointer; transition: 0.15s;
+  }
+  .btn:hover { filter: brightness(1.15); border-color: var(--accent); }
+  .btn-primary { background: linear-gradient(135deg, #0284c7, #2563eb); border-color: #38bdf8; }
+  .hero { max-width: 960px; margin: 40px auto 30px; text-align: center; padding: 0 24px; }
+  .badge {
+    display: inline-block; padding: 6px 14px; border-radius: 999px; font-size: 12px; font-weight: 700;
+    background: rgba(56,189,248,0.14); border: 1px solid rgba(56,189,248,0.4); color: var(--accent); margin-bottom: 16px;
+  }
+  h1 { margin: 0 0 12px; font-size: clamp(32px, 5vw, 52px); letter-spacing: -0.5px; }
+  .tagline { font-size: 20px; color: var(--accent); font-style: italic; margin: 0 0 18px; }
+  .desc { color: var(--muted); font-size: 16px; max-width: 720px; margin: 0 auto 28px; line-height: 1.6; }
+  .cta { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+  .grid {
+    max-width: 1060px; margin: 36px auto; padding: 0 24px;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px;
+  }
+  .card {
+    background: rgba(19, 28, 49, 0.85); border: 1px solid var(--border);
+    border-radius: 14px; padding: 20px;
+  }
+  .card h3 { margin: 0 0 8px; font-size: 16px; color: #fff; }
+  .card p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.55; }
+  footer { text-align: center; color: var(--muted); font-size: 13px; padding: 36px 20px; }
+  footer a { color: var(--accent); text-decoration: none; }
+</style>
+</head>
+<body>
+<nav>
+  <div class="brand"><div class="logo">AB</div><span>Ảngy Birds</span></div>
+  <div class="nav-actions">
+    <button id="langBtn" class="btn" onclick="toggleLang()">🇻🇳 VI / EN</button>
+    <a class="btn" href="https://github.com/nobonem-emanhbon/esp32-setup" target="_blank">GitHub Repo</a>
+  </div>
+</nav>
+
+<section class="hero">
+  <div class="badge" id="badge">OPEN-SOURCE ESP32 STREAM DECK &amp; SYSTEM MONITOR</div>
+  <h1>Ảngy Birds Studio</h1>
+  <p class="tagline">"Pro-level shortcuts, student-level budget."</p>
+  <p class="desc" id="desc">
+    Biến màn hình ESP32 2.8" cảm ứng thành Stream Deck 6×6 phím tắt thông minh cho Discord, Brave, VS Code và Màn hình theo dõi CPU/GPU/RAM trực tiếp — kèm Web App chạy ngầm siêu nhẹ không cần cài Python.
+  </p>
+  <div class="cta">
+    <a class="btn btn-primary" id="dlBtn" href="https://github.com/nobonem-emanhbon/esp32-setup/raw/main/AngyBirds_Studio.exe">⬇️ Tải AngyBirds_Studio.exe (Windows)</a>
+    <a class="btn" id="srcBtn" href="https://github.com/nobonem-emanhbon/esp32-setup" target="_blank">📂 Xem Source Code &amp; Firmware</a>
+  </div>
+</section>
+
+<section class="grid">
+  <div class="card">
+    <h3 id="f1t">🎮 6 Ứng dụng × 6 Phím tắt</h3>
+    <p id="f1d">Sẵn cấu hình Discord, Brave, VS Code và 3 ô tùy biến. Khóa gửi phím riêng vào đúng app đích bằng Win32 SendInput.</p>
+  </div>
+  <div class="card">
+    <h3 id="f2t">🖥️ Màn hình chính System Monitor (30s)</h3>
+    <p id="f2d">Tự động hiển thị CPU, GPU NVIDIA, RAM, Drive C:, tốc độ mạng, đồng hồ và ô Icon tùy chỉnh sau 30 giây không chạm.</p>
+  </div>
+  <div class="card">
+    <h3 id="f3t">🌌 Đồng bộ nền Wallpaper Engine</h3>
+    <p id="f3d">Tự đọc hình nền động Monitor 0 của Wallpaper Engine làm nền kính mờ cho Web App Studio, kèm 4 Theme cho ESP32.</p>
+  </div>
+  <div class="card">
+    <h3 id="f4t">🚀 Chạy ngầm siêu nhẹ &amp; Cắm là chạy</h3>
+    <p id="f4d">1 file .exe duy nhất không cần Python, ẩn terminal hoàn toàn (&lt;0.3% CPU), tự dò cổng COM CH340 và tự chạy cùng Windows.</p>
+  </div>
+</section>
+
+<footer>
+  <span id="foot">Phát triển cho dự án Ảngy Birds ESP32 • Mã nguồn mở trên</span>
+  <a href="https://github.com/nobonem-emanhbon/esp32-setup" target="_blank">GitHub</a>
+</footer>
+
+<script>
+const TXT = {
+  vi: {
+    langBtn: "🇻🇳 VI / EN",
+    desc: 'Biến màn hình ESP32 2.8" cảm ứng thành Stream Deck 6×6 phím tắt thông minh cho Discord, Brave, VS Code và Màn hình theo dõi CPU/GPU/RAM trực tiếp — kèm Web App chạy ngầm siêu nhẹ không cần cài Python.',
+    dlBtn: "⬇️ Tải AngyBirds_Studio.exe (Windows)",
+    srcBtn: "📂 Xem Source Code & Firmware",
+    f1t: "🎮 6 Ứng dụng × 6 Phím tắt",
+    f1d: "Sẵn cấu hình Discord, Brave, VS Code và 3 ô tùy biến. Khóa gửi phím riêng vào đúng app đích bằng Win32 SendInput.",
+    f2t: "🖥️ Màn hình chính System Monitor (30s)",
+    f2d: "Tự động hiển thị CPU, GPU NVIDIA, RAM, Drive C:, tốc độ mạng, đồng hồ và ô Icon tùy chỉnh sau 30 giây không chạm.",
+    f3t: "🌌 Đồng bộ nền Wallpaper Engine",
+    f3d: "Tự đọc hình nền động Monitor 0 của Wallpaper Engine làm nền kính mờ cho Web App Studio, kèm 4 Theme cho ESP32.",
+    f4t: "🚀 Chạy ngầm siêu nhẹ & Cắm là chạy",
+    f4d: "1 file .exe duy nhất không cần Python, ẩn terminal hoàn toàn (<0.3% CPU), tự dò cổng COM CH340 và tự chạy cùng Windows.",
+    foot: "Phát triển cho dự án Ảngy Birds ESP32 • Mã nguồn mở trên"
+  },
+  en: {
+    langBtn: "🇬🇧 EN / VI",
+    desc: 'Turn an affordable 2.8" ESP32 touchscreen into a customizable 6×6 Stream Deck for Discord, Brave, VS Code and a real-time PC System Monitor — powered by a silent standalone Windows Studio app.',
+    dlBtn: "⬇️ Download AngyBirds_Studio.exe (Windows)",
+    srcBtn: "📂 View Source Code & Firmware",
+    f1t: "🎮 6 Apps × 6 Custom Shortcuts",
+    f1d: "Pre-built decks for Discord, Brave, VS Code plus 3 customizable slots. App-locked Win32 SendInput execution.",
+    f2t: "🖥️ 30s Auto-Idle System Monitor",
+    f2d: "Displays live CPU, NVIDIA GPU, RAM, Drive C:, Network speeds, Clock/Date, and a custom user icon slot.",
+    f3t: "🌌 Wallpaper Engine Web App Sync",
+    f3d: "Automatically mirrors your active Monitor 0 Wallpaper Engine scene as a frosted-glass background in the Web App.",
+    f4t: "🚀 Silent & Plug-and-Play",
+    f4d: "Single standalone .exe (no Python required), zero console window (<0.3% CPU), auto-detects CH340 COM port, Windows auto-start.",
+    foot: "Built for the Ảngy Birds ESP32 Project • Open-Source on"
+  }
+};
+let cur = "vi";
+function toggleLang() {
+  cur = cur === "vi" ? "en" : "vi";
+  for (const [k, v] of Object.entries(TXT[cur])) {
+    const el = document.getElementById(k);
+    if (el) el.textContent = v;
+  }
+}
+</script>
+</body>
+</html>

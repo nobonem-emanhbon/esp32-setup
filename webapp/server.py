@@ -14,6 +14,7 @@ import hashlib
 import io
 import json
 import logging
+import mimetypes
 import os
 import subprocess
 import sys
@@ -26,7 +27,7 @@ from collections import deque
 import psutil
 import serial
 import serial.tools.list_ports
-from flask import Flask, Response, jsonify, request, send_from_directory
+from flask import Flask, Response, jsonify, request, send_file, send_from_directory
 
 try:
     from PIL import Image, ImageEnhance, ImageOps
@@ -368,15 +369,15 @@ def set_system_mic_mute(mute: bool):
         except Exception:
             pass
 
-# ---------------- Main Display Wallpaper Sync ----------------
+# ---------------- Wallpaper Engine Sync (Web App Background Only) ----------------
 bg_state_lock = threading.Lock()
-last_bg_hash = ""
+last_we_key = ""
 bg_version = int(time.time())
 icon_version = int(time.time())
+we_cache = {"path": "", "kind": "image", "title": ""}
 
 def get_main_display_wallpaper_path():
-    """Detect Windows Main Display wallpaper (Monitor 0 on multi-monitor setups)."""
-    # 1. Check Monitor 0 (Main Display) cache in Windows Registry
+    """Fallback: detect Windows Main Display wallpaper."""
     try:
         key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Control Panel\Desktop")
         for val_name in ("TranscodedImageCache_000", "TranscodedImageCache"):
@@ -392,8 +393,6 @@ def get_main_display_wallpaper_path():
         winreg.CloseKey(key)
     except Exception:
         pass
-
-    # 2. SystemParametersInfoW (SPI_GETDESKWALLPAPER — Primary / Main Display)
     try:
         buf = ctypes.create_unicode_buffer(512)
         if user32.SystemParametersInfoW(0x0073, 512, buf, 0):
@@ -401,35 +400,76 @@ def get_main_display_wallpaper_path():
                 return buf.value
     except Exception:
         pass
-
-    # 3. Fallback: TranscodedWallpaper (Windows Spotlight / Slideshow)
     tw = os.path.expandvars(r"%APPDATA%\Microsoft\Windows\Themes\TranscodedWallpaper")
-    if os.path.isfile(tw):
-        return tw
+    return tw if os.path.isfile(tw) else None
+
+def find_wallpaper_engine_config():
+    candidates = []
+    try:
+        k = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\WallpaperEngine")
+        inst, _ = winreg.QueryValueEx(k, "installPath")
+        winreg.CloseKey(k)
+        if inst:
+            candidates.append(os.path.join(os.path.dirname(inst), "config.json"))
+    except Exception:
+        pass
+    for drv in ("C:", "D:", "E:", "F:"):
+        candidates.append(os.path.join(drv + "\\", "Program Files (x86)", "Steam", "steamapps", "common", "wallpaper_engine", "config.json"))
+        candidates.append(os.path.join(drv + "\\", "SteamLibrary", "steamapps", "common", "wallpaper_engine", "config.json"))
+    for c in candidates:
+        if os.path.isfile(c):
+            return c
     return None
 
-def build_wallpaper_jpeg():
-    """Load Main Display wallpaper, fit to 320x240 baseline JPEG for ESP32 & preview."""
-    if not HAS_PIL:
-        return None, None, "Chưa cài thư viện Pillow"
-    src = get_main_display_wallpaper_path()
-    if not src:
-        return None, None, "Không tìm thấy hình nền Main Display"
-    try:
-        with Image.open(src) as im:
-            im = im.convert("RGB")
-            im = ImageOps.fit(im, (320, 240), method=Image.Resampling.LANCZOS)
-            # Slight dark tint so white/cyan UI text stays crisp over any wallpaper
-            im = ImageEnhance.Brightness(im).enhance(0.75)
-            out = io.BytesIO()
-            im.save(out, format="JPEG", quality=72, optimize=True, progressive=False)
-            data = out.getvalue()
-        with open(BG_CACHE_PATH, "wb") as f:
-            f.write(data)
-        h = hashlib.md5(data).hexdigest()
-        return data, h, src
-    except Exception as e:
-        return None, None, str(e)
+def detect_wallpaper_engine_main():
+    """Read Wallpaper Engine active Monitor0 (Main Display) wallpaper for Web App background."""
+    cfg_path = find_wallpaper_engine_config()
+    if cfg_path:
+        try:
+            with open(cfg_path, "r", encoding="utf-8", errors="ignore") as f:
+                data = json.load(f)
+            users = [k for k in data.keys() if k != "?installdirectory" and isinstance(data[k], dict)]
+            for u in users:
+                sw = data[u].get("general", {}).get("wallpaperconfig", {}).get("selectedwallpapers", {})
+                if not sw:
+                    continue
+                mon = sw.get("Monitor0") or next(iter(sw.values()), {})
+                wp_file = (mon.get("file") or "").replace("/", os.sep)
+                if not wp_file:
+                    continue
+                wp_dir = os.path.dirname(wp_file)
+                title = os.path.basename(wp_dir) or "Wallpaper Engine"
+                preview_name = ""
+                proj_path = os.path.join(wp_dir, "project.json")
+                if os.path.isfile(proj_path):
+                    try:
+                        with open(proj_path, "r", encoding="utf-8", errors="ignore") as pf:
+                            proj = json.load(pf)
+                        title = proj.get("title") or title
+                        preview_name = proj.get("preview") or ""
+                    except Exception:
+                        pass
+
+                ext = os.path.splitext(wp_file)[1].lower()
+                if ext in (".mp4", ".webm") and os.path.isfile(wp_file):
+                    return wp_file, "video", title
+                if ext in (".jpg", ".jpeg", ".png", ".gif", ".webp") and os.path.isfile(wp_file):
+                    return wp_file, "image", title
+
+                # Scene wallpaper -> use animated preview.gif or preview.jpg/png
+                for cand in (preview_name, "preview.gif", "preview.jpg", "preview.png", "preview.webp"):
+                    if cand:
+                        full = os.path.join(wp_dir, cand)
+                        if os.path.isfile(full):
+                            return full, "image", title
+        except Exception:
+            pass
+
+    # Fallback to Windows Main Display wallpaper
+    fb = get_main_display_wallpaper_path()
+    if fb:
+        return fb, "image", "Windows Main Display"
+    return None, "image", ""
 
 def focus_window(hwnd):
     if not hwnd:
@@ -966,65 +1006,67 @@ def api_icon_clear():
     bridge.clear_custom_icon()
     return jsonify({"ok": True, "hasIcon": False, "iconVer": icon_version})
 
-@app.route("/api/bg.jpg")
-def api_bg_jpg():
-    if not os.path.isfile(BG_CACHE_PATH):
-        build_wallpaper_jpeg()
-    if os.path.isfile(BG_CACHE_PATH):
-        with open(BG_CACHE_PATH, "rb") as f:
-            return Response(f.read(), mimetype="image/jpeg", headers={"Cache-Control": "no-store"})
+@app.route("/api/we/media")
+def api_we_media():
+    path, kind, title = detect_wallpaper_engine_main()
+    if path and os.path.isfile(path):
+        mime, _ = mimetypes.guess_type(path)
+        if not mime:
+            mime = "video/mp4" if kind == "video" else "image/jpeg"
+        resp = send_file(path, mimetype=mime)
+        resp.headers["Cache-Control"] = "no-store"
+        return resp
     return ("Not found", 404)
 
 @app.route("/api/bg/toggle", methods=["POST"])
 def api_bg_toggle():
-    global last_bg_hash, bg_version
+    global last_we_key, bg_version
     data = request.json or {}
     enabled = bool(data.get("enabled", False))
     with config_lock:
         config["home"]["syncBg"] = enabled
         save_config(config)
 
-    if not enabled:
-        bridge.disable_wallpaper()
-        return jsonify({"ok": True, "syncBg": False, "bgVer": bg_version})
+    # Ensure ESP32 always uses clean theme background (no ESP32 wallpaper sync)
+    if bridge.connected:
+        bridge.send_json({"t": "bgoff"})
 
-    jpg, h, info = build_wallpaper_jpeg()
-    if not jpg:
-        add_log(f"Lỗi đọc hình nền Main Display: {info}", "err")
-        return jsonify({"ok": False, "syncBg": False, "message": info})
+    if not enabled:
+        add_log("🎨 Đã tắt đồng bộ hình nền Wallpaper Engine trên Web App.", "info")
+        return jsonify({"ok": True, "syncBg": False, "bgVer": bg_version, "we": we_cache})
+
+    path, kind, title = detect_wallpaper_engine_main()
+    if not path:
+        return jsonify({"ok": False, "syncBg": False, "message": "Không tìm thấy Wallpaper Engine / hình nền PC"})
 
     with bg_state_lock:
-        last_bg_hash = h
+        we_cache.update({"path": path, "kind": kind, "title": title})
+        last_we_key = f"{path}|{os.path.getmtime(path)}"
         bg_version = int(time.time())
 
-    if bridge.connected:
-        threading.Thread(target=bridge.push_wallpaper, args=(jpg,), daemon=True).start()
-    else:
-        add_log("🖼️ Đã đọc hình nền Main Display (sẽ đẩy xuống ESP32 ngay khi kết nối COM)", "info")
-    return jsonify({"ok": True, "syncBg": True, "bgVer": bg_version, "source": info})
+    add_log(f"🌌 Đã đồng bộ nền Web App với Wallpaper Engine: {title}", "ok")
+    return jsonify({"ok": True, "syncBg": True, "bgVer": bg_version, "we": dict(we_cache)})
 
 def wallpaper_watch_loop():
-    global last_bg_hash, bg_version
-    pushed_conn_id = 0
+    global last_we_key, bg_version
     while True:
-        time.sleep(5.0)
+        time.sleep(3.0)
+        if (time.time() - last_ui_poll_ts) > 6.0:
+            continue
         with config_lock:
             enabled = bool(config.get("home", {}).get("syncBg", False))
         if not enabled:
             continue
-        jpg, h, _ = build_wallpaper_jpeg()
-        if not jpg:
+        path, kind, title = detect_wallpaper_engine_main()
+        if not path or not os.path.isfile(path):
             continue
-        need_push = False
+        key = f"{path}|{os.path.getmtime(path)}"
         with bg_state_lock:
-            if h != last_bg_hash:
-                last_bg_hash = h
+            if key != last_we_key:
+                last_we_key = key
+                we_cache.update({"path": path, "kind": kind, "title": title})
                 bg_version = int(time.time())
-                need_push = True
-        cur_conn = id(bridge.ser) if bridge.connected and bridge.ser else 0
-        if cur_conn and (need_push or cur_conn != pushed_conn_id):
-            pushed_conn_id = cur_conn
-            bridge.push_wallpaper(jpg)
+                add_log(f"🌌 Wallpaper Engine đổi nền mới: {title}", "info")
 
 @app.route("/api/startup", methods=["POST"])
 def api_startup():
@@ -1060,6 +1102,7 @@ def api_status():
         "mic": get_mic_status(),
         "syncBg": sync_bg,
         "bgVer": bg_version,
+        "we": dict(we_cache),
         "hasIcon": os.path.isfile(ICON_CACHE_PATH),
         "iconVer": icon_version,
         "startup": get_startup_enabled(),

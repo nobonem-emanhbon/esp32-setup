@@ -3,58 +3,58 @@
     {
       "btns": [
         {
-          "actionType": "hotkey",
-          "color": "#ED4245",
           "enabled": true,
           "label": "Mic",
           "sub": "Shift+M",
+          "color": "#ED4245",
           "toggleable": true,
+          "actionType": "hotkey",
           "value": "ctrl+shift+m"
         },
         {
-          "actionType": "hotkey",
-          "color": "#5865F2",
           "enabled": true,
           "label": "Cam",
-          "sub": "Shift+V",
+          "sub": "Ctrl+Alt+C",
+          "color": "#5865F2",
           "toggleable": true,
-          "value": "ctrl+shift+v"
+          "actionType": "hotkey",
+          "value": "ctrl+alt+c"
         },
         {
-          "actionType": "hotkey",
-          "color": "#F59E0B",
           "enabled": true,
           "label": "Deafen",
           "sub": "Shift+D",
+          "color": "#F59E0B",
           "toggleable": true,
+          "actionType": "hotkey",
           "value": "ctrl+shift+d"
         },
         {
-          "actionType": "hotkey",
+          "enabled": true,
+          "label": "Read Ch",
+          "sub": "Esc",
           "color": "#10B981",
-          "enabled": true,
-          "label": "Share 1",
-          "sub": "Shift+1",
-          "toggleable": true,
-          "value": "ctrl+shift+1"
+          "toggleable": false,
+          "actionType": "hotkey",
+          "value": "esc"
         },
         {
-          "actionType": "hotkey",
+          "enabled": true,
+          "label": "Read All",
+          "sub": "Shift+Esc",
           "color": "#0EA5E9",
-          "enabled": true,
-          "label": "Share 2",
-          "sub": "Shift+2",
-          "toggleable": true,
-          "value": "ctrl+shift+2"
+          "toggleable": false,
+          "actionType": "hotkey",
+          "value": "shift+esc"
         },
         {
-          "actionType": "hotkey",
-          "color": "#8B5CF6",
           "enabled": true,
-          "label": "Krisp",
-          "sub": "Shift+K",
-          "toggleable": true,
-          "value": "ctrl+shift+k"
+          "label": "Unread",
+          "sub": "Alt+Sh+Dn",
+          "color": "#8B5CF6",
+          "toggleable": false,
+          "actionType": "hotkey",
+          "value": "alt+shift+down"
         }
       ],
       "color": "#5865F2",

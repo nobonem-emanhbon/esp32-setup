@@ -18,7 +18,32 @@
     --err: #ef4444;
   }
   * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
-  body { margin: 0; background: var(--bg); color: var(--text); min-height: 100vh; }
+  body { margin: 0; background: var(--bg); color: var(--text); min-height: 100vh; position: relative; }
+
+  /* Full-screen Wallpaper Engine Background Layer (Web App only) */
+  #weBgLayer {
+    position: fixed; inset: 0; z-index: -2; display: none; overflow: hidden;
+    background-size: cover; background-position: center; background-repeat: no-repeat;
+  }
+  #weBgLayer video {
+    width: 100%; height: 100%; object-fit: cover;
+  }
+  #weBgOverlay {
+    position: fixed; inset: 0; z-index: -1; display: none;
+    background: rgba(7, 11, 22, 0.52);
+  }
+  body.we-active #weBgLayer, body.we-active #weBgOverlay { display: block; }
+  body.we-active header {
+    background: rgba(15, 23, 42, 0.72); backdrop-filter: blur(14px);
+    border-bottom-color: rgba(148, 163, 184, 0.25);
+  }
+  body.we-active .card {
+    background: rgba(15, 23, 42, 0.72); backdrop-filter: blur(14px);
+    border-color: rgba(148, 163, 184, 0.25);
+  }
+  body.we-active .switch-row, body.we-active .btn-editor, body.we-active .toggle-card {
+    background: rgba(24, 35, 58, 0.72);
+  }
 
   header {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
@@ -46,6 +71,16 @@
   .btn-ok { background: #16a34a; border-color: #22c55e; color: #fff; }
   .btn-danger { background: #dc2626; border-color: #ef4444; color: #fff; }
   .btn-ghost { background: transparent; border-color: var(--border); color: var(--muted); }
+  .btn-lang {
+    background: #1e293b; border: 1px solid var(--accent); color: #fff;
+    padding: 7px 11px; font-size: 12px; font-weight: 700; min-width: 78px;
+  }
+  .btn-github {
+    display: inline-flex; align-items: center; gap: 6px; text-decoration: none;
+    background: #24292f; border: 1px solid #444c56; color: #fff;
+    padding: 8px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; transition: 0.15s;
+  }
+  .btn-github:hover { background: #32383f; border-color: #38bdf8; }
 
   .status-pill {
     display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px;
@@ -65,7 +100,7 @@
     background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
     padding: 18px;
   }
-  .card h2 { margin: 0 0 12px; font-size: 15px; display: flex; align-items: center; justify-content: space-between; }
+  .card h2 { margin: 0 0 12px; font-size: 15px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 
   /* ESP32 320x240 Physical Bezel Preview */
   .bezel {
@@ -100,15 +135,6 @@
     padding: 5px 7px; display: flex; flex-direction: column; justify-content: space-between;
     overflow: hidden;
   }
-  .lcd-home.has-bg .h-box {
-    background: rgba(8, 16, 36, 0.42); backdrop-filter: blur(2px);
-    border-color: rgba(125, 211, 252, 0.55); color: #ffffff;
-  }
-  .lcd-home.has-bg .h-lbl { color: #cbd5e1; }
-  .lcd-home.has-bg .h-acc { color: #38bdf8; }
-  .lcd-deck.has-bg .lcd-tile.empty {
-    background: rgba(8, 16, 36, 0.35) !important; border-color: rgba(125, 211, 252, 0.55); color: #fff;
-  }
   .h-box.hidden { opacity: 0.12; }
   .h-top { display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 800; }
   .h-acc { color: var(--lacc); font-weight: 800; }
@@ -120,7 +146,7 @@
   /* LCD Apps / Actions Grid */
   .lcd-deck { width: 100%; height: 100%; background: #0f172a; display: flex; flex-direction: column; }
   .lcd-topbar {
-    height: 32px; background: #1e293b; padding: 0 8px;
+    height: 36px; background: #1e293b; padding: 0 8px;
     display: flex; align-items: center; justify-content: space-between;
     font-size: 12px; font-weight: 700; color: #fff;
   }
@@ -177,8 +203,7 @@
   }
   .btn-editor-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 700; }
   .row-inline { display: flex; gap: 6px; align-items: center; }
-  .row-inline input { width: 100%; padding: 6px 8px; font-size: 12px; }
-  .row-inline select { width: 100%; padding: 6px 8px; font-size: 12px; }
+  .row-inline input, .row-inline select { width: 100%; padding: 6px 8px; font-size: 12px; }
 
   .widget-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 12px 0; }
   .toggle-card {
@@ -205,15 +230,9 @@
   }
   .switch input:checked + .slider { background: #0ea5e9; }
   .switch input:checked + .slider:before { transform: translateX(20px); }
-  .btn-github {
-    display: inline-flex; align-items: center; gap: 6px; text-decoration: none;
-    background: #24292f; border: 1px solid #444c56; color: #fff;
-    padding: 8px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; transition: 0.15s;
-  }
-  .btn-github:hover { background: #32383f; border-color: #38bdf8; }
 
   .log-box {
-    background: #070b14; border: 1px solid var(--border); border-radius: 10px;
+    background: rgba(7, 11, 20, 0.85); border: 1px solid var(--border); border-radius: 10px;
     padding: 12px; height: 280px; overflow-y: auto; font-family: Consolas, monospace; font-size: 12px;
   }
   .log-item { padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
@@ -226,29 +245,33 @@
   .toast {
     position: fixed; bottom: 20px; right: 20px; background: #0f172a; border: 1px solid var(--accent);
     color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 13px; font-weight: 600;
-    box-shadow: 0 10px 30px rgba(0,0,0,0.4); opacity: 0; pointer-events: none; transition: 0.25s;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.4); opacity: 0; pointer-events: none; transition: 0.25s; z-index: 50;
   }
   .toast.show { opacity: 1; }
 </style>
 </head>
 <body>
 
+<div id="weBgLayer"></div>
+<div id="weBgOverlay"></div>
+
 <header>
   <div class="brand">
     <div class="logo">AB</div>
     <div>
       <h1>Ảngy Birds — ESP32 Stream Deck Studio</h1>
-      <small>Tùy chỉnh 6 ứng dụng × 6 phím tắt &amp; Màn hình chính System Monitor (30s)</small>
+      <small id="subTitle">Tùy chỉnh 6 ứng dụng × 6 phím tắt &amp; Màn hình chính System Monitor (30s)</small>
     </div>
   </div>
   <div class="toolbar">
     <div class="status-pill"><span id="connDot" class="dot"></span><span id="connText">Chưa kết nối</span></div>
-    <select id="portSelect" title="Cổng COM ESP32"></select>
-    <button onclick="refreshPorts()" title="Làm mới cổng COM">↻</button>
+    <select id="portSelect" title="COM Port"></select>
+    <button onclick="refreshPorts()" title="Refresh COM">↻</button>
     <button id="btnConnect" class="btn-ok" onclick="toggleConnect()">Kết nối ESP32</button>
-    <button class="btn-primary" onclick="saveAndSync()">💾 Lưu &amp; Đồng bộ ESP32</button>
-    <a class="btn-github" href="https://github.com/nobonem-emanhbon/esp32-setup" target="_blank" rel="noopener">⬇️ Tải phần mềm (GitHub)</a>
-    <button class="btn-ghost" onclick="quitApp()" title="Tắt tiến trình chạy ngầm">⏻ Tắt ngầm</button>
+    <button id="btnSaveSync" class="btn-primary" onclick="saveAndSync()">💾 Lưu &amp; Đồng bộ ESP32</button>
+    <a id="btnGithub" class="btn-github" href="https://github.com/nobonem-emanhbon/esp32-setup" target="_blank" rel="noopener">⬇️ Tải phần mềm (GitHub)</a>
+    <button id="btnLang" class="btn-lang" onclick="toggleLang()">🇻🇳 VI</button>
+    <button id="btnQuit" class="btn-ghost" onclick="quitApp()">⏻ Tắt ngầm</button>
   </div>
 </header>
 
@@ -256,10 +279,10 @@
   <!-- LEFT: LIVE 320x240 ESP32 PREVIEW -->
   <section class="card">
     <h2>
-      <span>📺 Xem trước màn hình 2.8" (320×240)</span>
+      <span id="lblPreviewTitle">📺 Xem trước màn hình 2.8" (320×240)</span>
       <div style="display:flex;gap:6px;">
-        <button class="btn-ghost" style="font-size:11px;padding:4px 8px;" onclick="startCalibration()">🎯 Cân cảm ứng</button>
-        <button class="btn-ghost" style="font-size:11px;padding:4px 8px;" onclick="pushScreenToEsp()">Đẩy lên ESP32</button>
+        <button id="btnCal" class="btn-ghost" style="font-size:11px;padding:4px 8px;" onclick="startCalibration()">🎯 Cân cảm ứng</button>
+        <button id="btnPushEsp" class="btn-ghost" style="font-size:11px;padding:4px 8px;" onclick="pushScreenToEsp()">Đẩy lên ESP32</button>
       </div>
     </h2>
     <div class="bezel">
@@ -272,9 +295,9 @@
     </div>
 
     <div class="switch-row">
-      <div>
-        <div style="font-size:13px;font-weight:700;">🖼️ Đồng bộ nền Main Display</div>
-        <small style="color:var(--muted);font-size:11px;">Tự lấy hình nền màn hình chính PC đồng bộ xuống ESP32</small>
+      <div style="min-width:0;">
+        <div id="lblWeTitle" style="font-size:13px;font-weight:700;">🌌 Đồng bộ nền Wallpaper Engine</div>
+        <small id="lblWeSub" style="color:var(--muted);font-size:11px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Lấy hình nền động Monitor 0 làm nền cho Web App</small>
       </div>
       <label class="switch">
         <input id="syncBgSwitch" type="checkbox" onchange="toggleSyncBg(this.checked)" />
@@ -284,8 +307,8 @@
 
     <div class="switch-row">
       <div>
-        <div style="font-size:13px;font-weight:700;">🚀 Tự chạy ngầm cùng Windows</div>
-        <small style="color:var(--muted);font-size:11px;">Ẩn cửa sổ đen, tự kết nối lại khi cắm ESP32 (&lt;0.3% CPU)</small>
+        <div id="lblStartupTitle" style="font-size:13px;font-weight:700;">🚀 Tự chạy ngầm cùng Windows</div>
+        <small id="lblStartupSub" style="color:var(--muted);font-size:11px;">Ẩn cửa sổ đen, tự kết nối lại khi cắm ESP32 (&lt;0.3% CPU)</small>
       </div>
       <label class="switch">
         <input id="startupSwitch" type="checkbox" onchange="toggleStartup(this.checked)" />
@@ -304,10 +327,7 @@
       <small id="micSubText" style="color:var(--muted);">Nói thử vào mic để kiểm tra thanh âm lượng nhảy live.</small>
     </div>
 
-    <div class="hint">
-      <b>💡 Mẹo khi nạp code trên Arduino IDE:</b><br/>
-      Trước khi bấm <b>Upload</b> trong Arduino IDE, hãy bấm nút <b>Ngắt kết nối</b> ở góc trên để giải phóng cổng <code>COM4</code>. Nạp xong bấm <b>Kết nối ESP32</b> lại là thông số CPU/GPU và phím tắt sẽ chạy ngay!
-    </div>
+    <div id="arduinoTip" class="hint"></div>
   </section>
 
   <!-- RIGHT: CONFIGURATOR -->
@@ -323,32 +343,32 @@
       <div class="app-selector" id="appSelector"></div>
       <div class="form-grid" style="grid-template-columns: 90px 1fr 70px 80px 1fr;">
         <div class="field">
-          <label>Bật ô này</label>
+          <label id="lblSlotEnable">Bật ô này</label>
           <select id="appEnabled" onchange="updateAppField('enabled', this.value === '1')">
-            <option value="1">Bật</option>
-            <option value="0">Trống</option>
+            <option id="optOn" value="1">Bật</option>
+            <option id="optOff" value="0">Trống</option>
           </select>
         </div>
         <div class="field">
-          <label>Tên ứng dụng (tối đa 12 ký tự)</label>
+          <label id="lblAppName">Tên ứng dụng (tối đa 12 ký tự)</label>
           <input id="appName" maxlength="12" oninput="updateAppField('name', this.value)" />
         </div>
         <div class="field">
-          <label>Chữ Icon</label>
+          <label id="lblAppIcon">Chữ Icon</label>
           <input id="appIcon" maxlength="3" oninput="updateAppField('icon', this.value)" />
         </div>
         <div class="field">
-          <label>Màu nền</label>
+          <label id="lblAppColor">Màu nền</label>
           <input id="appColor" type="color" oninput="updateAppField('color', this.value)" />
         </div>
         <div class="field">
-          <label>Chỉ chạy trên App (.exe)</label>
-          <input id="appTargetProc" placeholder="VD: Discord.exe (trống = toàn PC)" oninput="updateAppField('targetProcess', this.value)" />
+          <label id="lblAppTarget">Chỉ chạy trên App (.exe)</label>
+          <input id="appTargetProc" placeholder="VD: Discord.exe" oninput="updateAppField('targetProcess', this.value)" />
         </div>
       </div>
 
       <div style="font-size:13px;font-weight:700;color:var(--accent);margin-bottom:6px;">
-        6 Nút phím tắt bên trong <span id="editingAppLabel">Discord</span>:
+        <span id="lblBtnsInside">6 Nút phím tắt bên trong</span> <span id="editingAppLabel">Discord</span>:
       </div>
       <div class="btn-list" id="btnList"></div>
     </div>
@@ -357,78 +377,331 @@
     <div id="tabHome" style="display:none;">
       <div class="form-grid">
         <div class="field">
-          <label>Tự về Màn hình chính sau (giây không chạm)</label>
+          <label id="lblIdleSec">Tự về Màn hình chính sau (giây không chạm)</label>
           <input id="homeIdleSec" type="number" min="0" max="600" oninput="updateHomeField('idleSec', Number(this.value))" />
         </div>
         <div class="field">
-          <label>Giao diện màu (Theme)</label>
+          <label id="lblTheme">Giao diện màu ESP32 (Theme)</label>
           <select id="homeTheme" onchange="updateHomeField('theme', Number(this.value))">
-            <option value="0">Warm Cream (Giống ảnh mẫu mèo)</option>
-            <option value="1">Cyber Dark (Xanh công nghệ)</option>
-            <option value="2">Midnight Neon (Tím hồng)</option>
-            <option value="3">Matcha Mint (Xanh dịu)</option>
+            <option id="thOpt0" value="0">Warm Cream (Kem ấm)</option>
+            <option id="thOpt1" value="1">Cyber Dark (Xanh công nghệ)</option>
+            <option id="thOpt2" value="2">Midnight Neon (Tím hồng)</option>
+            <option id="thOpt3" value="3">Matcha Mint (Xanh dịu)</option>
           </select>
         </div>
         <div class="field">
-          <label>Tên hiển thị thanh trên cùng</label>
+          <label id="lblDeckTitle">Tên hiển thị thanh trên cùng</label>
           <input id="homeTitle" maxlength="15" oninput="updateHomeField('title', this.value)" />
         </div>
         <div class="field">
-          <label>Xoay màn hình &amp; Chỉnh trục cảm ứng</label>
+          <label id="lblRotTouch">Xoay màn hình &amp; Chỉnh trục cảm ứng</label>
           <div class="row-inline">
             <select id="homeRot" onchange="updateHomeField('rotation', Number(this.value))">
-              <option value="1">Ngang 0° (Mặc định)</option>
-              <option value="3">Ngang 180° (Lật ngược)</option>
+              <option id="rotOpt1" value="1">Ngang 0° (Mặc định)</option>
+              <option id="rotOpt3" value="3">Ngang 180° (Lật ngược)</option>
             </select>
             <select id="homeTouchFlip" onchange="updateHomeField('touchFlip', Number(this.value))">
-              <option value="0">Cảm ứng: Chuẩn</option>
-              <option value="1">Đảo ngang (Flip X)</option>
-              <option value="2">Đảo dọc (Flip Y)</option>
-              <option value="3">Đảo cả X &amp; Y</option>
+              <option id="tfOpt0" value="0">Cảm ứng: Chuẩn</option>
+              <option id="tfOpt1" value="1">Đảo ngang (Flip X)</option>
+              <option id="tfOpt2" value="2">Đảo dọc (Flip Y)</option>
+              <option id="tfOpt3" value="3">Đảo cả X &amp; Y</option>
             </select>
           </div>
         </div>
       </div>
 
-      <div style="font-size:13px;font-weight:700;color:var(--accent);margin-top:8px;">
+      <div id="lblWidgetHeader" style="font-size:13px;font-weight:700;color:var(--accent);margin-top:8px;">
         Bật / Tắt các thông số trên Màn hình chính:
       </div>
       <div class="widget-grid" id="widgetToggles"></div>
 
       <div class="switch-row" style="margin-top:10px;">
         <div>
-          <div style="font-size:13px;font-weight:700;">🖼️ Icon tùy chỉnh trên Màn hình chính</div>
-          <small style="color:var(--muted);font-size:11px;">Chọn bất kỳ ảnh PNG/JPG/WebP nào từ máy tính để gắn vào góc phải (82×66px)</small>
+          <div id="lblCustomIconTitle" style="font-size:13px;font-weight:700;">🖼️ Icon tùy chỉnh trên Màn hình chính ESP32</div>
+          <small id="lblCustomIconSub" style="color:var(--muted);font-size:11px;">Chọn ảnh PNG/JPG/WebP bất kỳ để gắn vào góc phải (82×66px)</small>
         </div>
         <div style="display:flex;gap:8px;align-items:center;">
           <input id="iconFileInput" type="file" accept="image/*" style="display:none;" onchange="uploadCustomIcon(this)" />
-          <button class="btn-primary" onclick="document.getElementById('iconFileInput').click()">📁 Thêm Icon</button>
-          <button class="btn-ghost" onclick="clearCustomIcon()">🗑️ Xóa Icon</button>
+          <button id="btnAddIcon" class="btn-primary" onclick="document.getElementById('iconFileInput').click()">📁 Thêm Icon</button>
+          <button id="btnClearIcon" class="btn-ghost" onclick="clearCustomIcon()">🗑️ Xóa Icon</button>
         </div>
       </div>
     </div>
 
     <!-- TAB 3: LOGS & GUIDE -->
     <div id="tabLogs" style="display:none;">
-      <div style="font-size:13px;font-weight:700;margin-bottom:8px;">Nhật ký hoạt động trực tiếp:</div>
+      <div id="lblLogHeader" style="font-size:13px;font-weight:700;margin-bottom:8px;">Nhật ký hoạt động trực tiếp:</div>
       <div class="log-box" id="logBox"></div>
-      <div class="hint">
-        <b>🎧 Gợi ý cài phím tắt trong Discord (KHÔNG đụng Windows / NVIDIA / Lenovo):</b><br/>
-        • Phím <code>Ctrl+Shift+M</code> bị <b>NVIDIA Overlay / Lenovo Vantage</b> chiếm để tắt Mic hệ thống Windows! Vì vậy nút Discord đã đổi sang phím chuyên dụng <code>F13</code>–<code>F18</code> (y hệt Elgato Stream Deck) và chỉ gửi riêng vào <code>Discord.exe</code>.<br/>
-        • Vào <b>Discord → User Settings → Keybinds → Add a Keybind</b>: bấm <b>Record Keybind</b> rồi chạm thẳng nút trên màn hình ESP32 (hoặc gõ <code>F13</code>=Toggle Mute, <code>F14</code>=Toggle Video, <code>F16</code>/<code>F17</code>=Share Screen, <code>F18</code>=Noise Suppression). Riêng <b>Deafen</b> (<code>Ctrl+Shift+D</code>) ăn sẵn ngay khi Discord đang mở!
-      </div>
+      <div id="discordGuide" class="hint"></div>
     </div>
   </section>
 </main>
 
-<div id="toast" class="toast">Đã lưu!</div>
+<div id="toast" class="toast">Saved!</div>
 
 <script>
+const I18N = {
+  vi: {
+    langBtn: "🇻🇳 VI",
+    subTitle: "Tùy chỉnh 6 ứng dụng × 6 phím tắt & Màn hình chính System Monitor (30s)",
+    connected: (p) => `Đã kết nối (${p})`,
+    disconnected: "Chưa kết nối",
+    connectBtn: "Kết nối ESP32",
+    disconnectBtn: "Ngắt kết nối",
+    saveSync: "💾 Lưu & Đồng bộ ESP32",
+    github: "⬇️ Tải phần mềm (GitHub)",
+    quit: "⏻ Tắt ngầm",
+    previewTitle: '📺 Xem trước màn hình 2.8" (320×240)',
+    calBtn: "🎯 Cân cảm ứng",
+    pushEsp: "Đẩy lên ESP32",
+    pt0: "🏠 Home Monitor",
+    pt1: "📱 6 Ứng dụng",
+    pt2: "⚡ 6 Phím tắt",
+    weTitle: "🌌 Đồng bộ nền Wallpaper Engine",
+    weSub: "Lấy hình nền động Monitor 0 làm nền cho Web App",
+    weActive: (t) => `Đang đồng bộ: ${t}`,
+    startupTitle: "🚀 Tự chạy ngầm cùng Windows",
+    startupSub: "Ẩn cửa sổ đen, tự kết nối lại khi cắm ESP32 (<0.3% CPU)",
+    micNone: "🎤 Mic PC: Không tìm thấy micro!",
+    micMuted: (v) => `🔇 Mic PC: ĐANG BỊ MUTE TRONG WINDOWS (${v}%)`,
+    micMutedSub: "Windows/Lenovo đang tắt mic toàn hệ thống — bấm nút bên phải để bật lại!",
+    micOn: (v) => `🎤 Mic PC: ĐANG BẬT (${v}%)`,
+    micOnSub: (p) => `Tín hiệu giọng nói: ${p}% — Mic phần cứng hoạt động bình thường!`,
+    unmuteBtn: "Mở lại Mic PC",
+    arduinoTip: "<b>💡 Mẹo khi nạp code trên Arduino IDE:</b><br/>Trước khi bấm <b>Upload</b> trong Arduino IDE, hãy bấm <b>Ngắt kết nối</b> ở góc trên để giải phóng cổng <code>COM</code>. Nạp xong bấm <b>Kết nối ESP32</b> lại là chạy ngay!",
+    tabApps: "🎮 Ứng dụng & Phím tắt (6×6)",
+    tabHome: "🖥️ Màn hình chính (Home 30s)",
+    tabLogs: "📜 Nhật ký & Gợi ý Discord",
+    slotEnable: "Bật ô này",
+    optOn: "Bật",
+    optOff: "Trống",
+    emptySlot: (n) => `Trống ${n}`,
+    appName: "Tên ứng dụng (tối đa 12 ký tự)",
+    appIcon: "Chữ Icon",
+    appColor: "Màu nền",
+    appTarget: "Chỉ chạy trên App (.exe)",
+    appTargetPh: "VD: Discord.exe (trống = toàn PC)",
+    btnsInside: "6 Nút phím tắt bên trong",
+    keyTitle: (n) => `Nút #${n}`,
+    enableKey: "Bật",
+    keyNamePh: "Tên nút",
+    keySubPh: "Chú thích nhỏ",
+    actHotkey: "Phím tắt (Hotkey)",
+    actLaunch: "Mở App / Link",
+    actMedia: "Media (Loa/Nhạc)",
+    pressComboPh: "Nhấn tổ hợp phím...",
+    toggleDot: "Đèn bật/tắt",
+    testBtn: "▶ Thử",
+    idleSec: "Tự về Màn hình chính sau (giây không chạm)",
+    theme: "Giao diện màu ESP32 (Theme)",
+    th0: "Warm Cream (Kem ấm)",
+    th1: "Cyber Dark (Xanh công nghệ)",
+    th2: "Midnight Neon (Tím hồng)",
+    th3: "Matcha Mint (Xanh dịu)",
+    deckTitle: "Tên hiển thị thanh trên cùng",
+    rotTouch: "Xoay màn hình & Chỉnh trục cảm ứng",
+    rot1: "Ngang 0° (Mặc định)",
+    rot3: "Ngang 180° (Lật ngược)",
+    tf0: "Cảm ứng: Chuẩn",
+    tf1: "Đảo ngang (Flip X)",
+    tf2: "Đảo dọc (Flip Y)",
+    tf3: "Đảo cả X & Y",
+    widgetHeader: "Bật / Tắt các thông số trên Màn hình chính:",
+    wCpu: "🔥 CPU (%, Nhiệt độ, Công suất)",
+    wGpu: "🎮 GPU (%, Nhiệt độ, Công suất)",
+    wRam: "🧠 RAM (Total GB & Used GB)",
+    wDrive: "💾 Ổ cứng Drive C: (%)",
+    wNet: "🌐 Mạng (Upload / Download kB/s)",
+    wTime: "🕒 Đồng hồ & Ngày tháng",
+    wIcon: "🖼️ Ô Icon tùy chỉnh (Góc phải)",
+    customIconTitle: "🖼️ Icon tùy chỉnh trên Màn hình chính ESP32",
+    customIconSub: "Chọn ảnh PNG/JPG/WebP bất kỳ để gắn vào góc phải (82×66px)",
+    addIcon: "📁 Thêm Icon",
+    clearIcon: "🗑️ Xóa Icon",
+    logHeader: "Nhật ký hoạt động trực tiếp:",
+    discordGuide: "<b>🎧 Bộ 6 phím tắt Discord:</b><br/>• <b>Mic:</b> <code>Ctrl+Shift+M</code> &nbsp;|&nbsp; <b>Deafen:</b> <code>Ctrl+Shift+D</code> &nbsp;|&nbsp; <b>Read Ch:</b> <code>Esc</code><br/>• <b>Read All:</b> <code>Shift+Esc</code> &nbsp;|&nbsp; <b>Next Unread:</b> <code>Alt+Shift+Down</code><br/>• <b>Cam:</b> <code>Ctrl+Alt+C</code> (vào <b>Discord → Settings → Keybinds → Toggle Camera</b> bấm <b>Record Keybind</b> rồi chạm nút <b>Cam</b> trên ESP32).",
+    quitConfirm: "Tắt hẳn ứng dụng Ảngy Birds đang chạy ngầm?",
+    toastSavedSync: "✅ Đã lưu & đồng bộ toàn bộ xuống ESP32 Flash!",
+    toastSavedOnly: "💾 Đã lưu cấu hình (bấm Kết nối ESP32 để đẩy xuống mạch)",
+    toastHomeSync: "🎨 Đã cập nhật Theme & Màn hình chính lên ESP32!",
+    toastNeedConn: "Hãy bấm Kết nối ESP32 trước!",
+    toastWeOn: (t) => `🌌 Đã bật nền Wallpaper Engine: ${t}`,
+    toastWeOff: "🎨 Đã tắt đồng bộ nền Wallpaper Engine.",
+    toastCal: "🎯 Chạm dấu + TRÊN-TRÁI, rồi chạm dấu + DƯỚI-PHẢI trên ESP32!",
+    toastStartupOn: "🚀 Đã bật tự chạy ngầm cùng Windows!",
+    toastStartupOff: "Đã tắt tự khởi động cùng Windows."
+  },
+  en: {
+    langBtn: "🇬🇧 EN",
+    subTitle: "Customize 6 Apps × 6 Shortcuts & 30s PC System Monitor Home Screen",
+    connected: (p) => `Connected (${p})`,
+    disconnected: "Disconnected",
+    connectBtn: "Connect ESP32",
+    disconnectBtn: "Disconnect",
+    saveSync: "💾 Save & Sync ESP32",
+    github: "⬇️ Download App (GitHub)",
+    quit: "⏻ Quit Tray",
+    previewTitle: '📺 2.8" Screen Preview (320×240)',
+    calBtn: "🎯 Calibrate",
+    pushEsp: "Show on ESP32",
+    pt0: "🏠 Home Monitor",
+    pt1: "📱 6 Apps",
+    pt2: "⚡ 6 Shortcuts",
+    weTitle: "🌌 Sync Wallpaper Engine Background",
+    weSub: "Use active Monitor 0 Wallpaper Engine scene as Web App background",
+    weActive: (t) => `Synced: ${t}`,
+    startupTitle: "🚀 Auto-Start with Windows",
+    startupSub: "Silent background mode, auto-reconnect ESP32 (<0.3% CPU)",
+    micNone: "🎤 PC Mic: No microphone detected!",
+    micMuted: (v) => `🔇 PC Mic: MUTED IN WINDOWS (${v}%)`,
+    micMutedSub: "Windows/Lenovo muted system mic — click button on the right to unmute!",
+    micOn: (v) => `🎤 PC Mic: ACTIVE (${v}%)`,
+    micOnSub: (p) => `Voice level: ${p}% — Hardware microphone is working properly!`,
+    unmuteBtn: "Unmute PC Mic",
+    arduinoTip: "<b>💡 Arduino IDE Upload Tip:</b><br/>Before clicking <b>Upload</b> in Arduino IDE, click <b>Disconnect</b> above to release the <code>COM</code> port. Reconnect right after uploading!",
+    tabApps: "🎮 Apps & Shortcuts (6×6)",
+    tabHome: "🖥️ Home Monitor (30s Idle)",
+    tabLogs: "📜 Activity Log & Discord Guide",
+    slotEnable: "Enable Slot",
+    optOn: "Enabled",
+    optOff: "Empty",
+    emptySlot: (n) => `Empty ${n}`,
+    appName: "App Name (max 12 chars)",
+    appIcon: "Icon Text",
+    appColor: "Tile Color",
+    appTarget: "Target App Only (.exe)",
+    appTargetPh: "e.g. Discord.exe (blank = global)",
+    btnsInside: "6 Shortcut Buttons inside",
+    keyTitle: (n) => `Key #${n}`,
+    enableKey: "On",
+    keyNamePh: "Button label",
+    keySubPh: "Small subtitle",
+    actHotkey: "Hotkey Combo",
+    actLaunch: "Open App / URL",
+    actMedia: "Media Control",
+    pressComboPh: "Press shortcut...",
+    toggleDot: "Toggle LED",
+    testBtn: "▶ Test",
+    idleSec: "Auto-return to Home Monitor after (idle seconds)",
+    theme: "ESP32 Color Theme",
+    th0: "Warm Cream",
+    th1: "Cyber Dark",
+    th2: "Midnight Neon",
+    th3: "Matcha Mint",
+    deckTitle: "Top Bar Title",
+    rotTouch: "Screen Rotation & Touch Axis",
+    rot1: "Landscape 0° (Default)",
+    rot3: "Landscape 180° (Flipped)",
+    tf0: "Touch: Normal",
+    tf1: "Flip Horizontal (X)",
+    tf2: "Flip Vertical (Y)",
+    tf3: "Flip Both X & Y",
+    widgetHeader: "Toggle Home Screen Telemetry Widgets:",
+    wCpu: "🔥 CPU (%, Temp, Power)",
+    wGpu: "🎮 GPU (%, Temp, Power)",
+    wRam: "🧠 RAM (Total GB & Used GB)",
+    wDrive: "💾 Drive C: Usage (%)",
+    wNet: "🌐 Network (Upload / Download kB/s)",
+    wTime: "🕒 Clock & Date",
+    wIcon: "🖼️ Custom Icon Slot (Right)",
+    customIconTitle: "🖼️ Custom Icon on ESP32 Home Screen",
+    customIconSub: "Upload any PNG/JPG/WebP image for the right card (82×66px)",
+    addIcon: "📁 Add Icon",
+    clearIcon: "🗑️ Clear Icon",
+    logHeader: "Live Activity Log:",
+    discordGuide: "<b>🎧 Discord 6-Button Setup:</b><br/>• <b>Mic:</b> <code>Ctrl+Shift+M</code> &nbsp;|&nbsp; <b>Deafen:</b> <code>Ctrl+Shift+D</code> &nbsp;|&nbsp; <b>Read Ch:</b> <code>Esc</code><br/>• <b>Read All:</b> <code>Shift+Esc</code> &nbsp;|&nbsp; <b>Next Unread:</b> <code>Alt+Shift+Down</code><br/>• <b>Cam:</b> <code>Ctrl+Alt+C</code> (in <b>Discord → Settings → Keybinds → Toggle Camera</b>, click <b>Record Keybind</b> and tap <b>Cam</b> on ESP32).",
+    quitConfirm: "Stop Angy Birds background app completely?",
+    toastSavedSync: "✅ Saved & synced all settings to ESP32 Flash!",
+    toastSavedOnly: "💾 Saved config (connect ESP32 to sync)",
+    toastHomeSync: "🎨 Synced Theme & Home settings to ESP32!",
+    toastNeedConn: "Please connect ESP32 first!",
+    toastWeOn: (t) => `🌌 Wallpaper Engine background synced: ${t}`,
+    toastWeOff: "🎨 Wallpaper Engine background sync disabled.",
+    toastCal: "🎯 Tap TOP-LEFT + then BOTTOM-RIGHT + on ESP32 screen!",
+    toastStartupOn: "🚀 Auto-Start with Windows enabled!",
+    toastStartupOff: "Auto-Start with Windows disabled."
+  }
+};
+
+let lang = localStorage.getItem("angy_lang") || "vi";
+function T(k, ...args) {
+  const v = (I18N[lang] && I18N[lang][k]) || I18N.vi[k] || k;
+  return typeof v === "function" ? v(...args) : v;
+}
+
+function toggleLang() {
+  lang = (lang === "vi") ? "en" : "vi";
+  localStorage.setItem("angy_lang", lang);
+  applyLang();
+  if (cfg) renderAll();
+}
+
+function applyLang() {
+  document.documentElement.lang = lang;
+  const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+  const setHtml = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
+
+  set("btnLang", T("langBtn"));
+  set("subTitle", T("subTitle"));
+  set("btnSaveSync", T("saveSync"));
+  set("btnGithub", T("github"));
+  set("btnQuit", T("quit"));
+  set("lblPreviewTitle", T("previewTitle"));
+  set("btnCal", T("calBtn"));
+  set("btnPushEsp", T("pushEsp"));
+  set("pt0", T("pt0"));
+  set("pt1", T("pt1"));
+  set("pt2", T("pt2"));
+  set("lblWeTitle", T("weTitle"));
+  if (!cfg || !cfg.home.syncBg) set("lblWeSub", T("weSub"));
+  set("lblStartupTitle", T("startupTitle"));
+  set("lblStartupSub", T("startupSub"));
+  set("btnUnmuteMic", T("unmuteBtn"));
+  setHtml("arduinoTip", T("arduinoTip"));
+  set("tabBtnApps", T("tabApps"));
+  set("tabBtnHome", T("tabHome"));
+  set("tabBtnLogs", T("tabLogs"));
+  set("lblSlotEnable", T("slotEnable"));
+  set("optOn", T("optOn"));
+  set("optOff", T("optOff"));
+  set("lblAppName", T("appName"));
+  set("lblAppIcon", T("appIcon"));
+  set("lblAppColor", T("appColor"));
+  set("lblAppTarget", T("appTarget"));
+  const tp = document.getElementById("appTargetProc");
+  if (tp) tp.placeholder = T("appTargetPh");
+  set("lblBtnsInside", T("btnsInside"));
+  set("lblIdleSec", T("idleSec"));
+  set("lblTheme", T("theme"));
+  set("thOpt0", T("th0"));
+  set("thOpt1", T("th1"));
+  set("thOpt2", T("th2"));
+  set("thOpt3", T("th3"));
+  set("lblDeckTitle", T("deckTitle"));
+  set("lblRotTouch", T("rotTouch"));
+  set("rotOpt1", T("rot1"));
+  set("rotOpt3", T("rot3"));
+  set("tfOpt0", T("tf0"));
+  set("tfOpt1", T("tf1"));
+  set("tfOpt2", T("tf2"));
+  set("tfOpt3", T("tf3"));
+  set("lblWidgetHeader", T("widgetHeader"));
+  set("lblCustomIconTitle", T("customIconTitle"));
+  set("lblCustomIconSub", T("customIconSub"));
+  set("btnAddIcon", T("addIcon"));
+  set("btnClearIcon", T("clearIcon"));
+  set("lblLogHeader", T("logHeader"));
+  setHtml("discordGuide", T("discordGuide"));
+  setConnUI(connected, currentPort);
+}
+
 let cfg = null;
 let selectedApp = 0;
-let previewMode = 1; // 0=Home, 1=Apps, 2=Actions
+let previewMode = 1;
 let connected = false;
+let currentPort = "";
 let bgVer = Date.now();
+let weMeta = { kind: "image", title: "" };
 let hasCustomIcon = false;
 let iconVer = Date.now();
 let liveStats = {
@@ -451,9 +724,37 @@ async function api(path, method="GET", body=null) {
   return res.json();
 }
 
+function applyWallpaperEngineBg(enabled, meta, ver) {
+  const layer = document.getElementById("weBgLayer");
+  const sub = document.getElementById("lblWeSub");
+  if (!enabled) {
+    document.body.classList.remove("we-active");
+    layer.innerHTML = "";
+    layer.style.backgroundImage = "";
+    sub.textContent = T("weSub");
+    return;
+  }
+  document.body.classList.add("we-active");
+  const url = `/api/we/media?v=${ver}`;
+  if (meta && meta.kind === "video") {
+    layer.style.backgroundImage = "";
+    layer.innerHTML = `<video src="${url}" autoplay loop muted playsinline></video>`;
+  } else {
+    layer.innerHTML = "";
+    layer.style.backgroundImage = `url('${url}')`;
+  }
+  if (meta && meta.title) sub.textContent = T("weActive", meta.title);
+}
+
 async function init() {
+  applyLang();
   cfg = await api("/api/config");
   await refreshPorts();
+  const st = await api("/api/status");
+  if (st.we) weMeta = st.we;
+  if (st.bgVer) bgVer = st.bgVer;
+  if (typeof st.hasIcon === "boolean") { hasCustomIcon = st.hasIcon; iconVer = st.iconVer || iconVer; }
+  if (cfg.home.syncBg) applyWallpaperEngineBg(true, weMeta, bgVer);
   renderAll();
   setInterval(pollStatus, 1000);
 }
@@ -462,7 +763,7 @@ async function refreshPorts() {
   const data = await api("/api/ports");
   const sel = document.getElementById("portSelect");
   sel.innerHTML = "";
-  const list = data.ports.length ? data.ports : [{ device: cfg.port || "COM4", desc: "Chưa thấy cổng COM" }];
+  const list = data.ports.length ? data.ports : [{ device: cfg.port || "COM4", desc: "COM" }];
   for (const p of list) {
     const o = document.createElement("option");
     o.value = p.device;
@@ -475,10 +776,11 @@ async function refreshPorts() {
 
 function setConnUI(isConn, port) {
   connected = isConn;
+  currentPort = port || "";
   document.getElementById("connDot").className = "dot" + (isConn ? " on" : "");
-  document.getElementById("connText").textContent = isConn ? `Đã kết nối (${port})` : "Chưa kết nối";
+  document.getElementById("connText").textContent = isConn ? T("connected", currentPort) : T("disconnected");
   const btn = document.getElementById("btnConnect");
-  btn.textContent = isConn ? "Ngắt kết nối" : "Kết nối ESP32";
+  btn.textContent = isConn ? T("disconnectBtn") : T("connectBtn");
   btn.className = isConn ? "btn-danger" : "btn-ok";
 }
 
@@ -486,44 +788,42 @@ async function toggleConnect() {
   if (connected) {
     await api("/api/disconnect", "POST");
     setConnUI(false, "");
-    toast("Đã ngắt cổng COM — bạn có thể Upload trên Arduino IDE!");
+    toast(T("disconnected"));
   } else {
     const port = document.getElementById("portSelect").value;
     const res = await api("/api/connect", "POST", { port });
     setConnUI(res.connected, port);
-    toast(res.ok ? `Đã kết nối ${port}!` : `Lỗi: ${res.message}`);
+    toast(res.ok ? T("connected", port) : `Error: ${res.message}`);
   }
 }
 
 async function saveAndSync() {
   const res = await api("/api/config", "POST", cfg);
-  if (res.synced) toast("✅ Đã lưu & đồng bộ toàn bộ xuống ESP32 Flash!");
-  else toast("💾 Đã lưu cấu hình (hãy bấm Kết nối ESP32 để đẩy xuống mạch)");
+  toast(res.synced ? T("toastSavedSync") : T("toastSavedOnly"));
 }
 
 async function pushScreenToEsp() {
-  if (!connected) return toast("Hãy bấm Kết nối ESP32 trước!");
+  if (!connected) return toast(T("toastNeedConn"));
   await api("/api/home", "POST", cfg.home);
   await api("/api/nav", "POST", { sc: previewMode, a: selectedApp });
-  toast("📺 Đã đẩy giao diện & Theme lên ESP32!");
+  toast(T("toastHomeSync"));
 }
 
 async function startCalibration() {
-  if (!connected) return toast("Hãy bấm Kết nối ESP32 trước!");
+  if (!connected) return toast(T("toastNeedConn"));
   const res = await api("/api/calibrate", "POST");
-  if (res.ok) toast("🎯 Chạm dấu + TRÊN-TRÁI, sau đó chạm dấu + DƯỚI-PHẢI trên màn hình ESP32!");
+  if (res.ok) toast(T("toastCal"));
 }
 
 async function unmuteSystemMic() {
   const res = await api("/api/mic/unmute", "POST");
-  if (res.ok) toast("🎤 Đã mở khóa lại Mic hệ thống Windows!");
+  if (res.ok) toast(T("unmuteBtn") + " ✅");
 }
 
 async function uploadCustomIcon(inputEl) {
   if (!inputEl.files || !inputEl.files.length) return;
   const fd = new FormData();
   fd.append("file", inputEl.files[0]);
-  toast("🖼️ Đang xử lý & đẩy Icon xuống ESP32...");
   const res = await fetch("/api/icon/upload", { method: "POST", body: fd }).then(r => r.json());
   inputEl.value = "";
   if (res.ok) {
@@ -532,9 +832,9 @@ async function uploadCustomIcon(inputEl) {
     cfg.home.widgets.cat = true;
     renderHomeEditor();
     renderPreview();
-    toast("✅ Đã thêm Icon tùy chỉnh lên màn hình ESP32!");
+    toast("✅ Icon OK!");
   } else {
-    toast("❌ Lỗi tải Icon: " + (res.message || "Không hợp lệ"));
+    toast("❌ " + (res.message || "Error"));
   }
 }
 
@@ -544,35 +844,36 @@ async function clearCustomIcon() {
     hasCustomIcon = false;
     iconVer = res.iconVer || Date.now();
     renderPreview();
-    toast("🗑️ Đã xóa Icon tùy chỉnh!");
+    toast("🗑️ Icon cleared!");
   }
 }
 
 async function toggleStartup(enabled) {
   const res = await api("/api/startup", "POST", { enabled });
   document.getElementById("startupSwitch").checked = !!res.startup;
-  toast(res.startup ? "🚀 Đã bật tự chạy ngầm cùng Windows!" : "Đã tắt tự khởi động cùng Windows.");
+  toast(res.startup ? T("toastStartupOn") : T("toastStartupOff"));
 }
 
 async function quitApp() {
-  if (!confirm("Tắt hẳn ứng dụng Angy Birds đang chạy ngầm?")) return;
+  if (!confirm(T("quitConfirm"))) return;
   try { await api("/api/quit", "POST"); } catch (e) {}
-  toast("⏻ Đã tắt Angy Birds Studio.");
   setConnUI(false, "");
+  toast("⏻ Stopped.");
 }
 
 async function toggleSyncBg(enabled) {
   cfg.home.syncBg = enabled;
-  toast(enabled ? "🖼️ Đang đọc hình nền Main Display và đẩy xuống ESP32..." : "🎨 Đang tắt đồng bộ hình nền...");
   const res = await api("/api/bg/toggle", "POST", { enabled });
   if (res.ok) {
     bgVer = res.bgVer || Date.now();
-    renderPreview();
-    toast(enabled ? "✅ Đã đồng bộ hình nền Main Display!" : "✅ Đã quay về Theme màu mặc định!");
+    weMeta = res.we || weMeta;
+    applyWallpaperEngineBg(enabled, weMeta, bgVer);
+    toast(enabled ? T("toastWeOn", weMeta.title || "Wallpaper Engine") : T("toastWeOff"));
   } else {
     document.getElementById("syncBgSwitch").checked = false;
     cfg.home.syncBg = false;
-    toast("❌ Lỗi: " + (res.message || "Không đọc được hình nền"));
+    applyWallpaperEngineBg(false, null, bgVer);
+    toast("❌ " + (res.message || "Wallpaper Engine not found"));
   }
 }
 
@@ -613,17 +914,12 @@ function scheduleHomeSync() {
   clearTimeout(homeSyncTimer);
   homeSyncTimer = setTimeout(async () => {
     const res = await api("/api/home", "POST", cfg.home);
-    if (res.synced) toast("🎨 Đã cập nhật Theme & Màn hình chính lên ESP32!");
+    if (res.synced) toast(T("toastHomeSync"));
   }, 150);
 }
 
 function updateHomeField(k, v) {
   cfg.home[k] = v;
-  if (k === "theme" && cfg.home.syncBg) {
-    // When picking a solid color theme, automatically switch off wallpaper sync so the theme shows immediately
-    cfg.home.syncBg = false;
-    document.getElementById("syncBgSwitch").checked = false;
-  }
   renderPreview();
   scheduleHomeSync();
 }
@@ -635,8 +931,8 @@ function toggleWidget(k, checked) {
 }
 
 function captureHotkey(inputEl, bIdx) {
-  inputEl.placeholder = "Nhấn tổ hợp phím...";
-  const handler = (e) => {
+  inputEl.placeholder = T("pressComboPh");
+  inputEl.onkeydown = (e) => {
     e.preventDefault();
     const parts = [];
     if (e.ctrlKey) parts.push("ctrl");
@@ -645,20 +941,20 @@ function captureHotkey(inputEl, bIdx) {
     if (e.metaKey) parts.push("win");
     const k = e.key.toLowerCase();
     if (!["control", "shift", "alt", "meta"].includes(k)) {
-      parts.push(k === " " ? "space" : k);
+      const mapSpecial = { " ": "space", arrowup: "up", arrowdown: "down", arrowleft: "left", arrowright: "right", escape: "esc" };
+      parts.push(mapSpecial[k] || k);
       const combo = parts.join("+");
       inputEl.value = combo;
       updateBtnField(bIdx, "value", combo);
       inputEl.blur();
     }
   };
-  inputEl.onkeydown = handler;
 }
 
 async function testBtn(bIdx) {
   await api("/api/config", "POST", cfg);
   await api("/api/test", "POST", { app: selectedApp, btn: bIdx });
-  toast(`⚡ Đã chạy thử nút: ${cfg.apps[selectedApp].btns[bIdx].label}`);
+  toast(`⚡ ${cfg.apps[selectedApp].btns[bIdx].label}`);
 }
 
 function renderAll() {
@@ -676,7 +972,7 @@ function renderAppSelector() {
     div.className = "app-chip" + (i === selectedApp ? " active" : "");
     div.style.background = a.enabled ? a.color : "";
     div.style.color = a.enabled ? "#fff" : "";
-    div.textContent = a.enabled ? a.name : `Trống ${i+1}`;
+    div.textContent = a.enabled ? a.name : T("emptySlot", i + 1);
     div.onclick = () => selectApp(i);
     box.appendChild(div);
   });
@@ -699,35 +995,35 @@ function renderAppEditor() {
     el.className = "btn-editor";
     el.innerHTML = `
       <div class="btn-editor-head">
-        <span>Nút #${idx + 1}</span>
+        <span>${T("keyTitle", idx + 1)}</span>
         <label style="font-size:11px;display:flex;align-items:center;gap:4px;cursor:pointer;">
-          <input type="checkbox" ${b.enabled ? "checked" : ""} onchange="updateBtnField(${idx},'enabled',this.checked)" /> Bật
+          <input type="checkbox" ${b.enabled ? "checked" : ""} onchange="updateBtnField(${idx},'enabled',this.checked)" /> ${T("enableKey")}
         </label>
       </div>
       <div class="row-inline">
-        <input value="${b.label}" maxlength="12" placeholder="Tên nút" oninput="updateBtnField(${idx},'label',this.value)" />
+        <input value="${b.label}" maxlength="12" placeholder="${T("keyNamePh")}" oninput="updateBtnField(${idx},'label',this.value)" />
         <input type="color" value="${b.color}" style="width:42px;height:30px;padding:1px;" oninput="updateBtnField(${idx},'color',this.value)" />
       </div>
       <div class="row-inline">
-        <input value="${b.sub || ''}" maxlength="12" placeholder="Chú thích nhỏ" oninput="updateBtnField(${idx},'sub',this.value)" />
+        <input value="${b.sub || ''}" maxlength="12" placeholder="${T("keySubPh")}" oninput="updateBtnField(${idx},'sub',this.value)" />
       </div>
       <div class="row-inline">
         <select onchange="updateBtnField(${idx},'actionType',this.value)">
-          <option value="hotkey" ${b.actionType==='hotkey'?'selected':''}>Phím tắt (Hotkey)</option>
-          <option value="launch" ${b.actionType==='launch'?'selected':''}>Mở App / Link</option>
-          <option value="media"  ${b.actionType==='media'?'selected':''}>Media (Loa/Nhạc)</option>
+          <option value="hotkey" ${b.actionType==='hotkey'?'selected':''}>${T("actHotkey")}</option>
+          <option value="launch" ${b.actionType==='launch'?'selected':''}>${T("actLaunch")}</option>
+          <option value="media"  ${b.actionType==='media'?'selected':''}>${T("actMedia")}</option>
         </select>
       </div>
       <div class="row-inline">
-        <input value="${b.value || ''}" placeholder="VD: ctrl+shift+m"
+        <input value="${b.value || ''}" placeholder="ctrl+shift+m"
           onfocus="if(cfg.apps[selectedApp].btns[${idx}].actionType==='hotkey') captureHotkey(this,${idx})"
           oninput="updateBtnField(${idx},'value',this.value)" />
       </div>
       <div class="row-inline" style="justify-content:space-between;">
         <label style="font-size:11px;color:var(--muted);display:flex;align-items:center;gap:4px;">
-          <input type="checkbox" ${b.toggleable ? "checked" : ""} onchange="updateBtnField(${idx},'toggleable',this.checked)" /> Đèn bật/tắt
+          <input type="checkbox" ${b.toggleable ? "checked" : ""} onchange="updateBtnField(${idx},'toggleable',this.checked)" /> ${T("toggleDot")}
         </label>
-        <button style="padding:4px 8px;font-size:11px;" onclick="testBtn(${idx})">▶ Thử</button>
+        <button style="padding:4px 8px;font-size:11px;" onclick="testBtn(${idx})">${T("testBtn")}</button>
       </div>
     `;
     list.appendChild(el);
@@ -743,13 +1039,13 @@ function renderHomeEditor() {
   document.getElementById("syncBgSwitch").checked = !!cfg.home.syncBg;
 
   const widgets = [
-    ["cpu", "🔥 CPU (%, Nhiệt độ, Công suất)"],
-    ["gpu", "🎮 GPU (%, Nhiệt độ, Công suất)"],
-    ["ram", "🧠 RAM (Total GB & Used GB)"],
-    ["drive", "💾 Ổ cứng Drive C: (%)"],
-    ["net", "🌐 Mạng (Upload / Download kB/s)"],
-    ["time", "🕒 Đồng hồ & Ngày tháng"],
-    ["cat", "🖼️ Ô Icon tùy chỉnh (Góc phải)"]
+    ["cpu", T("wCpu")],
+    ["gpu", T("wGpu")],
+    ["ram", T("wRam")],
+    ["drive", T("wDrive")],
+    ["net", T("wNet")],
+    ["time", T("wTime")],
+    ["cat", T("wIcon")]
   ];
   const box = document.getElementById("widgetToggles");
   box.innerHTML = "";
@@ -764,16 +1060,13 @@ function renderHomeEditor() {
 function renderPreview() {
   const lcd = document.getElementById("lcdPreview");
   if (!cfg) return;
-  const bgStyle = cfg.home.syncBg
-    ? `background-image:url('/api/bg.jpg?v=${bgVer}');background-size:cover;background-position:center;`
-    : "";
 
   if (previewMode === 0) {
     const w = cfg.home.widgets;
     const s = liveStats;
     const ramPct = s.rt > 0 ? Math.round((s.ru / s.rt) * 100) : 0;
     lcd.innerHTML = `
-      <div class="lcd-home theme-${cfg.home.theme} ${cfg.home.syncBg ? 'has-bg' : ''}" style="${bgStyle}">
+      <div class="lcd-home theme-${cfg.home.theme}">
         <div class="h-row1">
           <div class="h-box ${w.cpu ? '' : 'hidden'}">
             <div class="h-top"><span>CPU</span><span class="h-acc">${s.cp}%</span></div>
@@ -803,7 +1096,7 @@ function renderPreview() {
           </div>
           ${w.cat ? `
           <div class="h-box" style="align-items:center;justify-content:center;padding:2px;cursor:pointer;"
-               title="Bấm để chọn Icon tùy chỉnh" onclick="document.getElementById('iconFileInput').click()">
+               onclick="document.getElementById('iconFileInput').click()">
             ${hasCustomIcon
               ? `<img src="/api/icon.jpg?v=${iconVer}" style="width:82px;height:66px;object-fit:cover;border-radius:5px;" />`
               : `<div style="text-align:center;color:var(--lmut);line-height:1.1;"><div style="font-size:20px;font-weight:700;">+</div><div style="font-size:9px;font-weight:700;">ICON</div></div>`}
@@ -833,7 +1126,7 @@ function renderPreview() {
 
   if (previewMode === 1) {
     lcd.innerHTML = `
-      <div class="lcd-deck ${cfg.home.syncBg ? 'has-bg' : ''}" style="${bgStyle}">
+      <div class="lcd-deck">
         <div class="lcd-topbar">
           <span><span class="dot ${connected ? 'on' : ''}" style="display:inline-block;margin-right:6px;"></span>${cfg.home.title}</span>
           <span class="lcd-pill" onclick="setPreviewMode(0)">HOME</span>
@@ -855,7 +1148,7 @@ function renderPreview() {
 
   const a = cfg.apps[selectedApp];
   lcd.innerHTML = `
-    <div class="lcd-deck ${cfg.home.syncBg ? 'has-bg' : ''}" style="${bgStyle}">
+    <div class="lcd-deck">
       <div class="lcd-topbar" style="background:${a.color}">
         <span class="lcd-pill" style="background:#0f172a" onclick="setPreviewMode(1)">&lt; BACK</span>
         <span>${a.name}</span>
@@ -883,8 +1176,12 @@ async function pollStatus() {
     if (typeof data.startup === "boolean") {
       document.getElementById("startupSwitch").checked = data.startup;
     }
+    if (cfg && cfg.home.syncBg && data.bgVer && data.bgVer !== bgVer) {
+      bgVer = data.bgVer;
+      weMeta = data.we || weMeta;
+      applyWallpaperEngineBg(true, weMeta, bgVer);
+    }
     let needRedraw = (previewMode === 0);
-    if (data.bgVer && data.bgVer !== bgVer) { bgVer = data.bgVer; needRedraw = true; }
     if (typeof data.hasIcon === "boolean" && (data.hasIcon !== hasCustomIcon || data.iconVer !== iconVer)) {
       hasCustomIcon = data.hasIcon;
       iconVer = data.iconVer || iconVer;
@@ -899,20 +1196,20 @@ async function pollStatus() {
       const bar = document.getElementById("micPeakBar");
       const btn = document.getElementById("btnUnmuteMic");
       if (!m.available) {
-        txt.textContent = "🎤 Mic PC: Không tìm thấy micro!";
+        txt.textContent = T("micNone");
         txt.style.color = "#f87171";
         btn.style.display = "none";
         bar.style.width = "0%";
       } else if (m.muted) {
-        txt.textContent = `🔇 Mic PC: ĐANG BỊ MUTE TRONG WINDOWS (${m.volume}%)`;
+        txt.textContent = T("micMuted", m.volume);
         txt.style.color = "#f87171";
-        sub.textContent = "Windows/Lenovo đang tắt mic toàn hệ thống — bấm nút bên phải để bật lại!";
+        sub.textContent = T("micMutedSub");
         btn.style.display = "";
         bar.style.width = "0%";
       } else {
-        txt.textContent = `🎤 Mic PC: ĐANG BẬT (${m.volume}%)`;
+        txt.textContent = T("micOn", m.volume);
         txt.style.color = "#4ade80";
-        sub.textContent = `Tín hiệu giọng nói: ${m.peak}% — Mic phần cứng hoạt động bình thường!`;
+        sub.textContent = T("micOnSub", m.peak);
         btn.style.display = "none";
         bar.style.width = Math.min(100, m.peak) + "%";
       }
