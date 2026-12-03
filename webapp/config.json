@@ -390,7 +390,7 @@
     "title": "ANGY BIRDS",
     "touchFlip": 0,
     "widgets": {
-      "cat": true,
+      "cat": false,
       "cpu": true,
       "drive": true,
       "gpu": true,

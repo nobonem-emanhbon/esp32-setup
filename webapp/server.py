@@ -15,8 +15,10 @@ import io
 import json
 import os
 import subprocess
+import sys
 import threading
 import time
+import webbrowser
 import winreg
 from collections import deque
 
@@ -38,13 +40,19 @@ try:
 except Exception:
     HAS_PYCAW = False
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+if getattr(sys, "frozen", False):
+    RESOURCE_DIR = getattr(sys, "_MEIPASS", os.path.dirname(sys.executable))
+    BASE_DIR = os.path.dirname(sys.executable)
+else:
+    RESOURCE_DIR = os.path.dirname(os.path.abspath(__file__))
+    BASE_DIR = RESOURCE_DIR
+
 CONFIG_PATH = os.path.join(BASE_DIR, "config.json")
 BG_CACHE_PATH = os.path.join(BASE_DIR, "bg_cache.jpg")
 ICON_CACHE_PATH = os.path.join(BASE_DIR, "custom_icon.jpg")
 GITHUB_URL = "https://github.com/nobonem-emanhbon/esp32-setup"
 
-app = Flask(__name__, static_folder=BASE_DIR)
+app = Flask(__name__, static_folder=RESOURCE_DIR)
 
 # ---------------- Default Configuration ----------------
 DEFAULT_CONFIG = {
@@ -757,7 +765,7 @@ bridge = SerialBridge()
 # ---------------- HTTP API Routes ----------------
 @app.route("/")
 def index():
-    return send_from_directory(BASE_DIR, "index.html")
+    return send_from_directory(RESOURCE_DIR, "index.html")
 
 @app.route("/api/ports")
 def api_ports():
@@ -989,13 +997,30 @@ if __name__ == "__main__":
     w = threading.Thread(target=wallpaper_watch_loop, daemon=True)
     w.start()
     add_log("Angy Birds Studio Web App đã khởi động tại http://127.0.0.1:5050", "ok")
-    # Auto-connect configured COM port on startup
+    # Auto-detect CH340/CP2102/ESP32 COM port on startup (Plug & Play on any PC!)
     def _auto_conn():
         time.sleep(1.0)
+        ports = list(serial.tools.list_ports.comports())
+        chosen = ""
         with config_lock:
-            p = config.get("port", "COM4")
-        if p:
-            bridge.connect(p)
+            saved = config.get("port", "")
+        avail_names = [p.device for p in ports]
+        if saved in avail_names:
+            chosen = saved
+        else:
+            for p in ports:
+                desc = (p.description or "").upper()
+                if any(k in desc for k in ("CH340", "CP210", "USB-SERIAL", "ESP32", "UART")):
+                    chosen = p.device
+                    break
+        if chosen:
+            with config_lock:
+                config["port"] = chosen
+                save_config(config)
+            bridge.connect(chosen)
+        if getattr(sys, "frozen", False):
+            time.sleep(0.4)
+            webbrowser.open("http://127.0.0.1:5050")
     threading.Thread(target=_auto_conn, daemon=True).start()
     print("=" * 60)
     print("  ANGY BIRDS DECK — Web App Studio & ESP32 Bridge")

@@ -6,6 +6,15 @@ Bộ phần mềm & firmware mã nguồn mở biến mạch **ESP32-2432S028R (C
 
 ---
 
+## ⬇️ Tải bản chạy ngay 1 click cho Windows (Không cần cài Python!)
+
+👉 **[Tải trực tiếp `AngyBirds_Studio.exe` (17.5 MB)](https://github.com/nobonem-emanhbon/esp32-setup/raw/main/AngyBirds_Studio.exe)**
+
+- Chỉ cần cắm ESP32 vào bất kỳ máy Windows nào (có driver CH340) → **nhấp đúp `AngyBirds_Studio.exe`**.
+- Tự động dò cổng COM (CH340 / CP2102 / ESP32), tự mở Web App Studio tại `http://127.0.0.1:5050`, tự truyền thông số CPU/GPU/RAM và chạy phím tắt ngay lập tức!
+
+---
+
 ## Tính năng nổi bật
 
 - **6 Ứng dụng × 6 Phím tắt (tùy chỉnh hoàn toàn trên Web App):**
