@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Ảngy Birds — ESP32 Stream Deck Studio</title>
+<style>
+  :root {
+    --bg: #0b1120;
+    --panel: #131c31;
+    --panel2: #1b2640;
+    --border: #273452;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --ok: #22c55e;
+    --warn: #f59e0b;
+    --err: #ef4444;
+  }
+  * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 12px; padding: 14px 24px; background: var(--panel); border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; z-index: 20;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo {
+    width: 38px; height: 38px; border-radius: 10px;
+    background: linear-gradient(135deg, #f43f5e, #f59e0b);
+    display: grid; place-items: center; font-weight: 800; font-size: 18px; color: #fff;
+  }
+  .brand h1 { margin: 0; font-size: 18px; letter-spacing: 0.3px; }
+  .brand small { color: var(--muted); font-size: 12px; }
+
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  select, input, button {
+    border-radius: 8px; border: 1px solid var(--border); background: var(--panel2);
+    color: var(--text); padding: 8px 12px; font-size: 13px; outline: none;
+  }
+  input:focus, select:focus { border-color: var(--accent); }
+  button { cursor: pointer; font-weight: 600; transition: 0.15s; }
+  button:hover { filter: brightness(1.12); }
+  .btn-primary { background: #0284c7; border-color: #0ea5e9; color: #fff; }
+  .btn-ok { background: #16a34a; border-color: #22c55e; color: #fff; }
+  .btn-danger { background: #dc2626; border-color: #ef4444; color: #fff; }
+  .btn-ghost { background: transparent; border-color: var(--border); color: var(--muted); }
+
+  .status-pill {
+    display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px;
+    border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--panel2);
+    border: 1px solid var(--border);
+  }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--warn); }
+  .dot.on { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+
+  main {
+    display: grid; grid-template-columns: 420px 1fr; gap: 20px;
+    padding: 20px 24px; max-width: 1440px; margin: 0 auto;
+  }
+  @media (max-width: 1020px) { main { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+    padding: 18px;
+  }
+  .card h2 { margin: 0 0 12px; font-size: 15px; display: flex; align-items: center; justify-content: space-between; }
+
+  /* ESP32 320x240 Physical Bezel Preview */
+  .bezel {
+    background: #0a0c12; border: 4px solid #2d3748; border-radius: 18px;
+    padding: 14px; display: flex; flex-direction: column; align-items: center;
+    box-shadow: 0 14px 36px rgba(0,0,0,0.45);
+  }
+  .lcd {
+    width: 320px; height: 240px; border-radius: 6px; overflow: hidden;
+    position: relative; user-select: none; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.08);
+  }
+  .preview-tabs { display: flex; gap: 6px; margin-top: 12px; width: 100%; }
+  .preview-tabs button { flex: 1; font-size: 12px; padding: 7px 6px; }
+  .preview-tabs button.active { background: #0284c7; border-color: #38bdf8; color: #fff; }
+
+  /* LCD Home Monitor Themes */
+  .theme-0 { --lbg: #f5f0e6; --lcard: #ece3d4; --lbd: #d4c4ae; --ltxt: #5e3a24; --lmut: #8c6c54; --lacc: #a04826; --lbarbg: #faf7f2; --lbar: #915634; }
+  .theme-1 { --lbg: #0f172a; --lcard: #1e293b; --lbd: #334155; --ltxt: #f8fafc; --lmut: #94a3b8; --lacc: #38bdf8; --lbarbg: #0f172a; --lbar: #0ea5e9; }
+  .theme-2 { --lbg: #12101b; --lcard: #211c32; --lbd: #4c1d95; --ltxt: #faf5ff; --lmut: #c4b5fd; --lacc: #f43f5e; --lbarbg: #12101b; --lbar: #a855f7; }
+  .theme-3 { --lbg: #ecfdf5; --lcard: #d1fae5; --lbd: #6ee7b7; --ltxt: #064e3b; --lmut: #047857; --lacc: #059669; --lbarbg: #ecfdf5; --lbar: #10b981; }
+
+  .lcd-home {
+    width: 100%; height: 100%; background: var(--lbg); color: var(--ltxt);
+    padding: 6px; display: flex; flex-direction: column; gap: 6px;
+  }
+  .h-row1 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; height: 78px; }
+  .h-row2 { display: grid; grid-template-columns: 1fr 88px; gap: 6px; height: 72px; }
+  .h-row2.no-cat { grid-template-columns: 1fr; }
+  .h-row3 { display: grid; grid-template-columns: 94px 104px 1fr; gap: 6px; height: 66px; }
+  .h-box {
+    background: var(--lcard); border: 1px solid var(--lbd); border-radius: 7px;
+    padding: 5px 7px; display: flex; flex-direction: column; justify-content: space-between;
+    overflow: hidden;
+  }
+  .h-box.hidden { opacity: 0.12; }
+  .h-top { display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 800; }
+  .h-acc { color: var(--lacc); font-weight: 800; }
+  .h-bar { height: 8px; background: var(--lbarbg); border: 1px solid var(--lbd); border-radius: 4px; overflow: hidden; }
+  .h-bar > div { height: 100%; background: var(--lbar); transition: width 0.3s; }
+  .h-metrics { display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; }
+  .h-lbl { font-size: 8px; color: var(--lmut); display: block; font-weight: 600; }
+
+  /* LCD Apps / Actions Grid */
+  .lcd-deck { width: 100%; height: 100%; background: #0f172a; display: flex; flex-direction: column; }
+  .lcd-topbar {
+    height: 32px; background: #1e293b; padding: 0 8px;
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 12px; font-weight: 700; color: #fff;
+  }
+  .lcd-pill {
+    background: #0ea5e9; color: #fff; border-radius: 5px; padding: 3px 8px;
+    font-size: 10px; font-weight: 700; cursor: pointer;
+  }
+  .lcd-grid {
+    flex: 1; padding: 8px; display: grid; grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(2, 1fr); gap: 8px;
+  }
+  .lcd-tile {
+    border-radius: 9px; border: 1.5px solid rgba(255,255,255,0.85);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 4px; cursor: pointer; transition: transform 0.1s; position: relative;
+    color: #fff; text-align: center; padding: 4px;
+  }
+  .lcd-tile:hover { transform: scale(1.03); }
+  .lcd-tile.selected { outline: 3px solid #facc15; outline-offset: 1px; }
+  .lcd-tile.empty { background: #161e2e !important; border-color: #334155; color: #64748b; }
+  .lcd-badge {
+    width: 34px; height: 34px; border-radius: 50%; background: rgba(15,23,42,0.75);
+    display: grid; place-items: center; font-weight: 800; font-size: 12px;
+  }
+  .lcd-name { font-size: 12px; font-weight: 700; line-height: 1.1; }
+  .lcd-sub { font-size: 9px; opacity: 0.85; }
+  .lcd-toggledot {
+    position: absolute; top: 6px; right: 6px; width: 8px; height: 8px;
+    border-radius: 50%; background: #0f172a; border: 1.5px solid #fff;
+  }
+
+  /* Editor Tabs */
+  .tabs { display: flex; gap: 8px; margin-bottom: 16px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+  .tabs button { background: transparent; border: 1px solid transparent; color: var(--muted); }
+  .tabs button.active { background: var(--panel2); border-color: var(--accent); color: #fff; }
+
+  .app-selector { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-bottom: 16px; }
+  .app-chip {
+    padding: 8px 6px; border-radius: 9px; text-align: center; font-size: 12px; font-weight: 700;
+    border: 2px solid transparent; cursor: pointer; background: var(--panel2); color: var(--muted);
+  }
+  .app-chip.active { border-color: #facc15; color: #fff; }
+
+  .form-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 11px; color: var(--muted); font-weight: 600; }
+  .field input[type="color"] { height: 36px; padding: 2px 4px; width: 100%; }
+
+  .btn-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
+  @media (max-width: 720px) { .btn-list { grid-template-columns: repeat(2, 1fr); } }
+  .btn-editor {
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px; display: flex; flex-direction: column; gap: 7px;
+  }
+  .btn-editor-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 700; }
+  .row-inline { display: flex; gap: 6px; align-items: center; }
+  .row-inline input { width: 100%; padding: 6px 8px; font-size: 12px; }
+  .row-inline select { width: 100%; padding: 6px 8px; font-size: 12px; }
+
+  .widget-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 12px 0; }
+  .toggle-card {
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--panel2); padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border);
+    font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .toggle-card input { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
+
+  .switch-row {
+    margin-top: 12px; display: flex; align-items: center; justify-content: space-between;
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px 12px; gap: 10px;
+  }
+  .switch { position: relative; display: inline-block; width: 46px; height: 26px; flex-shrink: 0; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider {
+    position: absolute; cursor: pointer; inset: 0; background: #334155;
+    border-radius: 999px; transition: 0.2s;
+  }
+  .slider:before {
+    position: absolute; content: ""; height: 20px; width: 20px; left: 3px; bottom: 3px;
+    background: #fff; border-radius: 50%; transition: 0.2s;
+  }
+  .switch input:checked + .slider { background: #0ea5e9; }
+  .switch input:checked + .slider:before { transform: translateX(20px); }
+  .btn-github {
+    display: inline-flex; align-items: center; gap: 6px; text-decoration: none;
+    background: #24292f; border: 1px solid #444c56; color: #fff;
+    padding: 8px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; transition: 0.15s;
+  }
+  .btn-github:hover { background: #32383f; border-color: #38bdf8; }
+
+  .log-box {
+    background: #070b14; border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px; height: 280px; overflow-y: auto; font-family: Consolas, monospace; font-size: 12px;
+  }
+  .log-item { padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
+  .log-ok { color: #4ade80; } .log-warn { color: #fbbf24; } .log-err { color: #f87171; } .log-info { color: #93c5fd; }
+
+  .hint {
+    background: rgba(56,189,248,0.1); border: 1px solid rgba(56,189,248,0.3);
+    border-radius: 10px; padding: 10px 12px; font-size: 12px; color: #bae6fd; margin-top: 12px; line-height: 1.5;
+  }
+  .toast {
+    position: fixed; bottom: 20px; right: 20px; background: #0f172a; border: 1px solid var(--accent);
+    color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 13px; font-weight: 600;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.4); opacity: 0; pointer-events: none; transition: 0.25s;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="logo">AB</div>
+    <div>
+      <h1>Ảngy Birds — ESP32 Stream Deck Studio</h1>
+      <small>Tùy chỉnh 6 ứng dụng × 6 phím tắt &amp; Màn hình chính System Monitor (30s)</small>
+    </div>
+  </div>
+  <div class="toolbar">
+    <div class="status-pill"><span id="connDot" class="dot"></span><span id="connText">Chưa kết nối</span></div>
+    <select id="portSelect" title="Cổng COM ESP32"></select>
+    <button onclick="refreshPorts()" title="Làm mới cổng COM">↻</button>
+    <button id="btnConnect" class="btn-ok" onclick="toggleConnect()">Kết nối ESP32</button>
+    <button class="btn-primary" onclick="saveAndSync()">💾 Lưu &amp; Đồng bộ ESP32</button>
+    <a class="btn-github" href="https://github.com/nobonem-emanhbon/esp32-setup" target="_blank" rel="noopener">⬇️ Tải phần mềm (GitHub)</a>
+  </div>
+</header>
+
+<main>
+  <!-- LEFT: LIVE 320x240 ESP32 PREVIEW -->
+  <section class="card">
+    <h2>
+      <span>📺 Xem trước màn hình 2.8" (320×240)</span>
+      <div style="display:flex;gap:6px;">
+        <button class="btn-ghost" style="font-size:11px;padding:4px 8px;" onclick="startCalibration()">🎯 Cân cảm ứng</button>
+        <button class="btn-ghost" style="font-size:11px;padding:4px 8px;" onclick="pushScreenToEsp()">Đẩy lên ESP32</button>
+      </div>
+    </h2>
+    <div class="bezel">
+      <div id="lcdPreview" class="lcd"></div>
+      <div class="preview-tabs">
+        <button id="pt0" onclick="setPreviewMode(0)">🏠 Home Monitor</button>
+        <button id="pt1" class="active" onclick="setPreviewMode(1)">📱 6 Ứng dụng</button>
+        <button id="pt2" onclick="setPreviewMode(2)">⚡ 6 Phím tắt</button>
+      </div>
+    </div>
+
+    <div class="switch-row">
+      <div>
+        <div style="font-size:13px;font-weight:700;">🖼️ Đồng bộ nền Main Display</div>
+        <small style="color:var(--muted);font-size:11px;">Tự lấy hình nền màn hình chính PC đồng bộ xuống ESP32</small>
+      </div>
+      <label class="switch">
+        <input id="syncBgSwitch" type="checkbox" onchange="toggleSyncBg(this.checked)" />
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <div id="micCard" class="hint" style="margin-top:12px;display:flex;flex-direction:column;gap:6px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <b id="micStatusText">🎤 Kiểm tra Mic PC: Đang đọc...</b>
+        <button id="btnUnmuteMic" class="btn-ok" style="display:none;padding:4px 8px;font-size:11px;" onclick="unmuteSystemMic()">Mở lại Mic PC</button>
+      </div>
+      <div style="height:8px;background:#0f172a;border-radius:4px;overflow:hidden;border:1px solid var(--border);">
+        <div id="micPeakBar" style="height:100%;width:0%;background:#22c55e;transition:width 0.15s;"></div>
+      </div>
+      <small id="micSubText" style="color:var(--muted);">Nói thử vào mic để kiểm tra thanh âm lượng nhảy live.</small>
+    </div>
+
+    <div class="hint">
+      <b>💡 Mẹo khi nạp code trên Arduino IDE:</b><br/>
+      Trước khi bấm <b>Upload</b> trong Arduino IDE, hãy bấm nút <b>Ngắt kết nối</b> ở góc trên để giải phóng cổng <code>COM4</code>. Nạp xong bấm <b>Kết nối ESP32</b> lại là thông số CPU/GPU và phím tắt sẽ chạy ngay!
+    </div>
+  </section>
+
+  <!-- RIGHT: CONFIGURATOR -->
+  <section class="card">
+    <div class="tabs">
+      <button id="tabBtnApps" class="active" onclick="showTab('apps')">🎮 Ứng dụng &amp; Phím tắt (6×6)</button>
+      <button id="tabBtnHome" onclick="showTab('home')">🖥️ Màn hình chính (Home 30s)</button>
+      <button id="tabBtnLogs" onclick="showTab('logs')">📜 Nhật ký &amp; Gợi ý Discord</button>
+    </div>
+
+    <!-- TAB 1: APPS & SHORTCUTS -->
+    <div id="tabApps">
+      <div class="app-selector" id="appSelector"></div>
+      <div class="form-grid" style="grid-template-columns: 90px 1fr 70px 80px 1fr;">
+        <div class="field">
+          <label>Bật ô này</label>
+          <select id="appEnabled" onchange="updateAppField('enabled', this.value === '1')">
+            <option value="1">Bật</option>
+            <option value="0">Trống</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Tên ứng dụng (tối đa 12 ký tự)</label>
+          <input id="appName" maxlength="12" oninput="updateAppField('name', this.value)" />
+        </div>
+        <div class="field">
+          <label>Chữ Icon</label>
+          <input id="appIcon" maxlength="3" oninput="updateAppField('icon', this.value)" />
+        </div>
+        <div class="field">
+          <label>Màu nền</label>
+          <input id="appColor" type="color" oninput="updateAppField('color', this.value)" />
+        </div>
+        <div class="field">
+          <label>Chỉ chạy trên App (.exe)</label>
+          <input id="appTargetProc" placeholder="VD: Discord.exe (trống = toàn PC)" oninput="updateAppField('targetProcess', this.value)" />
+        </div>
+      </div>
+
+      <div style="font-size:13px;font-weight:700;color:var(--accent);margin-bottom:6px;">
+        6 Nút phím tắt bên trong <span id="editingAppLabel">Discord</span>:
+      </div>
+      <div class="btn-list" id="btnList"></div>
+    </div>
+
+    <!-- TAB 2: HOME MONITOR -->
+    <div id="tabHome" style="display:none;">
+      <div class="form-grid">
+        <div class="field">
+          <label>Tự về Màn hình chính sau (giây không chạm)</label>
+          <input id="homeIdleSec" type="number" min="0" max="600" oninput="updateHomeField('idleSec', Number(this.value))" />
+        </div>
+        <div class="field">
+          <label>Giao diện màu (Theme)</label>
+          <select id="homeTheme" onchange="updateHomeField('theme', Number(this.value))">
+            <option value="0">Warm Cream (Giống ảnh mẫu mèo)</option>
+            <option value="1">Cyber Dark (Xanh công nghệ)</option>
+            <option value="2">Midnight Neon (Tím hồng)</option>
+            <option value="3">Matcha Mint (Xanh dịu)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Tên hiển thị thanh trên cùng</label>
+          <input id="homeTitle" maxlength="15" oninput="updateHomeField('title', this.value)" />
+        </div>
+        <div class="field">
+          <label>Xoay màn hình &amp; Chỉnh trục cảm ứng</label>
+          <div class="row-inline">
+            <select id="homeRot" onchange="updateHomeField('rotation', Number(this.value))">
+              <option value="1">Ngang 0° (Mặc định)</option>
+              <option value="3">Ngang 180° (Lật ngược)</option>
+            </select>
+            <select id="homeTouchFlip" onchange="updateHomeField('touchFlip', Number(this.value))">
+              <option value="0">Cảm ứng: Chuẩn</option>
+              <option value="1">Đảo ngang (Flip X)</option>
+              <option value="2">Đảo dọc (Flip Y)</option>
+              <option value="3">Đảo cả X &amp; Y</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div style="font-size:13px;font-weight:700;color:var(--accent);margin-top:8px;">
+        Bật / Tắt các thông số trên Màn hình chính:
+      </div>
+      <div class="widget-grid" id="widgetToggles"></div>
+    </div>
+
+    <!-- TAB 3: LOGS & GUIDE -->
+    <div id="tabLogs" style="display:none;">
+      <div style="font-size:13px;font-weight:700;margin-bottom:8px;">Nhật ký hoạt động trực tiếp:</div>
+      <div class="log-box" id="logBox"></div>
+      <div class="hint">
+        <b>🎧 Gợi ý cài phím tắt trong Discord (KHÔNG đụng Windows / NVIDIA / Lenovo):</b><br/>
+        • Phím <code>Ctrl+Shift+M</code> bị <b>NVIDIA Overlay / Lenovo Vantage</b> chiếm để tắt Mic hệ thống Windows! Vì vậy nút Discord đã đổi sang phím chuyên dụng <code>F13</code>–<code>F18</code> (y hệt Elgato Stream Deck) và chỉ gửi riêng vào <code>Discord.exe</code>.<br/>
+        • Vào <b>Discord → User Settings → Keybinds → Add a Keybind</b>: bấm <b>Record Keybind</b> rồi chạm thẳng nút trên màn hình ESP32 (hoặc gõ <code>F13</code>=Toggle Mute, <code>F14</code>=Toggle Video, <code>F16</code>/<code>F17</code>=Share Screen, <code>F18</code>=Noise Suppression). Riêng <b>Deafen</b> (<code>Ctrl+Shift+D</code>) ăn sẵn ngay khi Discord đang mở!
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="toast" class="toast">Đã lưu!</div>
+
+<script>
+let cfg = null;
+let selectedApp = 0;
+let previewMode = 1; // 0=Home, 1=Apps, 2=Actions
+let connected = false;
+let bgVer = Date.now();
+let liveStats = {
+  cp: 14, ct: 46, cw: 19.7, gp: 32, gt: 40, gw: 5.6,
+  ru: 11.2, rt: 23.2, dc: 58, nu: 12.4, nd: 145.2,
+  tm: "12:00:00", dt: "2026-12-03"
+};
+
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  setTimeout(() => el.classList.remove("show"), 2600);
+}
+
+async function api(path, method="GET", body=null) {
+  const opt = { method, headers: { "Content-Type": "application/json" } };
+  if (body) opt.body = JSON.stringify(body);
+  const res = await fetch(path, opt);
+  return res.json();
+}
+
+async function init() {
+  cfg = await api("/api/config");
+  await refreshPorts();
+  renderAll();
+  setInterval(pollStatus, 1000);
+}
+
+async function refreshPorts() {
+  const data = await api("/api/ports");
+  const sel = document.getElementById("portSelect");
+  sel.innerHTML = "";
+  const list = data.ports.length ? data.ports : [{ device: cfg.port || "COM4", desc: "Chưa thấy cổng COM" }];
+  for (const p of list) {
+    const o = document.createElement("option");
+    o.value = p.device;
+    o.textContent = `${p.device} — ${p.desc}`;
+    if (p.device === (data.current || cfg.port)) o.selected = true;
+    sel.appendChild(o);
+  }
+  setConnUI(data.connected, data.current);
+}
+
+function setConnUI(isConn, port) {
+  connected = isConn;
+  document.getElementById("connDot").className = "dot" + (isConn ? " on" : "");
+  document.getElementById("connText").textContent = isConn ? `Đã kết nối (${port})` : "Chưa kết nối";
+  const btn = document.getElementById("btnConnect");
+  btn.textContent = isConn ? "Ngắt kết nối" : "Kết nối ESP32";
+  btn.className = isConn ? "btn-danger" : "btn-ok";
+}
+
+async function toggleConnect() {
+  if (connected) {
+    await api("/api/disconnect", "POST");
+    setConnUI(false, "");
+    toast("Đã ngắt cổng COM — bạn có thể Upload trên Arduino IDE!");
+  } else {
+    const port = document.getElementById("portSelect").value;
+    const res = await api("/api/connect", "POST", { port });
+    setConnUI(res.connected, port);
+    toast(res.ok ? `Đã kết nối ${port}!` : `Lỗi: ${res.message}`);
+  }
+}
+
+async function saveAndSync() {
+  const res = await api("/api/config", "POST", cfg);
+  if (res.synced) toast("✅ Đã lưu & đồng bộ toàn bộ xuống ESP32 Flash!");
+  else toast("💾 Đã lưu cấu hình (hãy bấm Kết nối ESP32 để đẩy xuống mạch)");
+}
+
+async function pushScreenToEsp() {
+  if (!connected) return toast("Hãy bấm Kết nối ESP32 trước!");
+  await api("/api/nav", "POST", { sc: previewMode, a: selectedApp });
+  toast("📺 Đã chuyển màn hình ESP32 theo bản xem trước!");
+}
+
+async function startCalibration() {
+  if (!connected) return toast("Hãy bấm Kết nối ESP32 trước!");
+  const res = await api("/api/calibrate", "POST");
+  if (res.ok) toast("🎯 Chạm dấu + TRÊN-TRÁI, sau đó chạm dấu + DƯỚI-PHẢI trên màn hình ESP32!");
+}
+
+async function unmuteSystemMic() {
+  const res = await api("/api/mic/unmute", "POST");
+  if (res.ok) toast("🎤 Đã mở khóa lại Mic hệ thống Windows!");
+}
+
+async function toggleSyncBg(enabled) {
+  cfg.home.syncBg = enabled;
+  toast(enabled ? "🖼️ Đang đọc hình nền Main Display và đẩy xuống ESP32..." : "🎨 Đang tắt đồng bộ hình nền...");
+  const res = await api("/api/bg/toggle", "POST", { enabled });
+  if (res.ok) {
+    bgVer = res.bgVer || Date.now();
+    renderPreview();
+    toast(enabled ? "✅ Đã đồng bộ hình nền Main Display!" : "✅ Đã quay về Theme màu mặc định!");
+  } else {
+    document.getElementById("syncBgSwitch").checked = false;
+    cfg.home.syncBg = false;
+    toast("❌ Lỗi: " + (res.message || "Không đọc được hình nền"));
+  }
+}
+
+function showTab(name) {
+  ["apps", "home", "logs"].forEach(t => {
+    document.getElementById("tab" + t[0].toUpperCase() + t.slice(1)).style.display = (t === name) ? "" : "none";
+    document.getElementById("tabBtn" + t[0].toUpperCase() + t.slice(1)).classList.toggle("active", t === name);
+  });
+  if (name === "home") setPreviewMode(0);
+}
+
+function setPreviewMode(m) {
+  previewMode = m;
+  [0, 1, 2].forEach(i => document.getElementById("pt" + i).classList.toggle("active", i === m));
+  renderPreview();
+}
+
+function selectApp(idx) {
+  selectedApp = idx;
+  renderAppEditor();
+  renderPreview();
+}
+
+function updateAppField(k, v) {
+  cfg.apps[selectedApp][k] = v;
+  renderAppSelector();
+  document.getElementById("editingAppLabel").textContent = cfg.apps[selectedApp].name;
+  renderPreview();
+}
+
+function updateBtnField(bIdx, k, v) {
+  cfg.apps[selectedApp].btns[bIdx][k] = v;
+  renderPreview();
+}
+
+function updateHomeField(k, v) {
+  cfg.home[k] = v;
+  renderPreview();
+}
+
+function toggleWidget(k, checked) {
+  cfg.home.widgets[k] = checked;
+  renderPreview();
+}
+
+function captureHotkey(inputEl, bIdx) {
+  inputEl.placeholder = "Nhấn tổ hợp phím...";
+  const handler = (e) => {
+    e.preventDefault();
+    const parts = [];
+    if (e.ctrlKey) parts.push("ctrl");
+    if (e.shiftKey) parts.push("shift");
+    if (e.altKey) parts.push("alt");
+    if (e.metaKey) parts.push("win");
+    const k = e.key.toLowerCase();
+    if (!["control", "shift", "alt", "meta"].includes(k)) {
+      parts.push(k === " " ? "space" : k);
+      const combo = parts.join("+");
+      inputEl.value = combo;
+      updateBtnField(bIdx, "value", combo);
+      inputEl.blur();
+    }
+  };
+  inputEl.onkeydown = handler;
+}
+
+async function testBtn(bIdx) {
+  await api("/api/config", "POST", cfg);
+  await api("/api/test", "POST", { app: selectedApp, btn: bIdx });
+  toast(`⚡ Đã chạy thử nút: ${cfg.apps[selectedApp].btns[bIdx].label}`);
+}
+
+function renderAll() {
+  renderAppSelector();
+  renderAppEditor();
+  renderHomeEditor();
+  renderPreview();
+}
+
+function renderAppSelector() {
+  const box = document.getElementById("appSelector");
+  box.innerHTML = "";
+  cfg.apps.forEach((a, i) => {
+    const div = document.createElement("div");
+    div.className = "app-chip" + (i === selectedApp ? " active" : "");
+    div.style.background = a.enabled ? a.color : "";
+    div.style.color = a.enabled ? "#fff" : "";
+    div.textContent = a.enabled ? a.name : `Trống ${i+1}`;
+    div.onclick = () => selectApp(i);
+    box.appendChild(div);
+  });
+}
+
+function renderAppEditor() {
+  renderAppSelector();
+  const a = cfg.apps[selectedApp];
+  document.getElementById("appEnabled").value = a.enabled ? "1" : "0";
+  document.getElementById("appName").value = a.name;
+  document.getElementById("appIcon").value = a.icon;
+  document.getElementById("appColor").value = a.color;
+  document.getElementById("appTargetProc").value = a.targetProcess || "";
+  document.getElementById("editingAppLabel").textContent = a.name;
+
+  const list = document.getElementById("btnList");
+  list.innerHTML = "";
+  a.btns.forEach((b, idx) => {
+    const el = document.createElement("div");
+    el.className = "btn-editor";
+    el.innerHTML = `
+      <div class="btn-editor-head">
+        <span>Nút #${idx + 1}</span>
+        <label style="font-size:11px;display:flex;align-items:center;gap:4px;cursor:pointer;">
+          <input type="checkbox" ${b.enabled ? "checked" : ""} onchange="updateBtnField(${idx},'enabled',this.checked)" /> Bật
+        </label>
+      </div>
+      <div class="row-inline">
+        <input value="${b.label}" maxlength="12" placeholder="Tên nút" oninput="updateBtnField(${idx},'label',this.value)" />
+        <input type="color" value="${b.color}" style="width:42px;height:30px;padding:1px;" oninput="updateBtnField(${idx},'color',this.value)" />
+      </div>
+      <div class="row-inline">
+        <input value="${b.sub || ''}" maxlength="12" placeholder="Chú thích nhỏ" oninput="updateBtnField(${idx},'sub',this.value)" />
+      </div>
+      <div class="row-inline">
+        <select onchange="updateBtnField(${idx},'actionType',this.value)">
+          <option value="hotkey" ${b.actionType==='hotkey'?'selected':''}>Phím tắt (Hotkey)</option>
+          <option value="launch" ${b.actionType==='launch'?'selected':''}>Mở App / Link</option>
+          <option value="media"  ${b.actionType==='media'?'selected':''}>Media (Loa/Nhạc)</option>
+        </select>
+      </div>
+      <div class="row-inline">
+        <input value="${b.value || ''}" placeholder="VD: ctrl+shift+m"
+          onfocus="if(cfg.apps[selectedApp].btns[${idx}].actionType==='hotkey') captureHotkey(this,${idx})"
+          oninput="updateBtnField(${idx},'value',this.value)" />
+      </div>
+      <div class="row-inline" style="justify-content:space-between;">
+        <label style="font-size:11px;color:var(--muted);display:flex;align-items:center;gap:4px;">
+          <input type="checkbox" ${b.toggleable ? "checked" : ""} onchange="updateBtnField(${idx},'toggleable',this.checked)" /> Đèn bật/tắt
+        </label>
+        <button style="padding:4px 8px;font-size:11px;" onclick="testBtn(${idx})">▶ Thử</button>
+      </div>
+    `;
+    list.appendChild(el);
+  });
+}
+
+function renderHomeEditor() {
+  document.getElementById("homeIdleSec").value = cfg.home.idleSec;
+  document.getElementById("homeTheme").value = cfg.home.theme;
+  document.getElementById("homeTitle").value = cfg.home.title;
+  document.getElementById("homeRot").value = cfg.home.rotation;
+  document.getElementById("homeTouchFlip").value = cfg.home.touchFlip || 0;
+  document.getElementById("syncBgSwitch").checked = !!cfg.home.syncBg;
+
+  const widgets = [
+    ["cpu", "🔥 CPU (%, Nhiệt độ, Công suất)"],
+    ["gpu", "🎮 GPU (%, Nhiệt độ, Công suất)"],
+    ["ram", "🧠 RAM (Total GB & Used GB)"],
+    ["drive", "💾 Ổ cứng Drive C: (%)"],
+    ["net", "🌐 Mạng (Upload / Download kB/s)"],
+    ["time", "🕒 Đồng hồ & Ngày tháng"],
+    ["cat", "🐱 Mascot Mèo dễ thương"]
+  ];
+  const box = document.getElementById("widgetToggles");
+  box.innerHTML = "";
+  for (const [k, label] of widgets) {
+    const lbl = document.createElement("label");
+    lbl.className = "toggle-card";
+    lbl.innerHTML = `<span>${label}</span><input type="checkbox" ${cfg.home.widgets[k] ? "checked" : ""} onchange="toggleWidget('${k}', this.checked)" />`;
+    box.appendChild(lbl);
+  }
+}
+
+function renderPreview() {
+  const lcd = document.getElementById("lcdPreview");
+  if (!cfg) return;
+  const bgStyle = cfg.home.syncBg
+    ? `background-image:url('/api/bg.jpg?v=${bgVer}');background-size:cover;background-position:center;`
+    : "";
+
+  if (previewMode === 0) {
+    const w = cfg.home.widgets;
+    const s = liveStats;
+    const ramPct = s.rt > 0 ? Math.round((s.ru / s.rt) * 100) : 0;
+    lcd.innerHTML = `
+      <div class="lcd-home theme-${cfg.home.theme}" style="${bgStyle}">
+        <div class="h-row1">
+          <div class="h-box ${w.cpu ? '' : 'hidden'}">
+            <div class="h-top"><span>CPU</span><span class="h-acc">${s.cp}%</span></div>
+            <div class="h-bar"><div style="width:${s.cp}%"></div></div>
+            <div class="h-metrics">
+              <div><span class="h-lbl">TEMP</span>${Math.round(s.ct)}°C</div>
+              <div><span class="h-lbl">POWER</span>${Number(s.cw).toFixed(1)}W</div>
+            </div>
+          </div>
+          <div class="h-box ${w.gpu ? '' : 'hidden'}">
+            <div class="h-top"><span>GPU</span><span class="h-acc">${s.gp}%</span></div>
+            <div class="h-bar"><div style="width:${s.gp}%"></div></div>
+            <div class="h-metrics">
+              <div><span class="h-lbl">TEMP</span>${Math.round(s.gt)}°C</div>
+              <div><span class="h-lbl">POWER</span>${Number(s.gw).toFixed(1)}W</div>
+            </div>
+          </div>
+        </div>
+        <div class="h-row2 ${w.cat ? '' : 'no-cat'}">
+          <div class="h-box ${w.ram ? '' : 'hidden'}">
+            <div class="h-top"><span>RAM</span><span class="h-acc">${ramPct}%</span></div>
+            <div class="h-bar"><div style="width:${ramPct}%"></div></div>
+            <div class="h-metrics">
+              <div><span class="h-lbl">Total</span>${Number(s.rt).toFixed(1)} GB</div>
+              <div><span class="h-lbl">Used</span><span class="h-acc">${Number(s.ru).toFixed(1)} GB</span></div>
+            </div>
+          </div>
+          ${w.cat ? `
+          <div class="h-box" style="align-items:center;justify-content:center;padding:2px;">
+            <svg width="74" height="62" viewBox="0 0 80 68">
+              <rect x="55" y="34" width="16" height="8" rx="4" fill="#b0b0ba" stroke="#5e3a24" stroke-width="2"/>
+              <ellipse cx="42" cy="40" rx="22" ry="16" fill="#fff" stroke="#5e3a24" stroke-width="2"/>
+              <circle cx="53" cy="36" r="6" fill="#b0b0ba"/>
+              <polygon points="17,22 21,8 28,16" fill="#a88060" stroke="#5e3a24" stroke-width="2"/>
+              <polygon points="34,16 41,8 44,22" fill="#a88060" stroke="#5e3a24" stroke-width="2"/>
+              <circle cx="31" cy="27" r="15" fill="#fff" stroke="#5e3a24" stroke-width="2"/>
+              <ellipse cx="32" cy="18" rx="7" ry="4" fill="#a88060"/>
+              <circle cx="25" cy="27" r="2.2" fill="#5e3a24"/>
+              <circle cx="36" cy="27" r="2.2" fill="#5e3a24"/>
+              <circle cx="21" cy="31" r="2.5" fill="#f8a5af"/>
+              <circle cx="40" cy="31" r="2.5" fill="#f8a5af"/>
+              <path d="M29 31 Q30.5 33 32 31" fill="none" stroke="#5e3a24" stroke-width="1.6"/>
+              <rect x="24" y="52" width="8" height="6" rx="3" fill="#fff" stroke="#5e3a24" stroke-width="2"/>
+              <rect x="37" y="52" width="8" height="6" rx="3" fill="#fff" stroke="#5e3a24" stroke-width="2"/>
+              <rect x="51" y="51" width="8" height="6" rx="3" fill="#fff" stroke="#5e3a24" stroke-width="2"/>
+            </svg>
+          </div>` : ''}
+        </div>
+        <div class="h-row3">
+          <div class="h-box ${w.drive ? '' : 'hidden'}">
+            <div class="h-top"><span>DRIVE C:</span></div>
+            <div class="h-acc" style="font-size:12px;">${s.dc}% used</div>
+            <div class="h-bar"><div style="width:${s.dc}%"></div></div>
+          </div>
+          <div class="h-box ${w.net ? '' : 'hidden'}">
+            <div class="h-top"><span>NETWORK</span></div>
+            <div style="font-size:10px;display:flex;justify-content:space-between;"><span class="h-lbl">UP</span><b>${s.nu} kB/s</b></div>
+            <div style="font-size:10px;display:flex;justify-content:space-between;"><span class="h-lbl">DN</span><b class="h-acc">${s.nd} kB/s</b></div>
+          </div>
+          <div class="h-box ${w.time ? '' : 'hidden'}" style="align-items:center;text-align:center;">
+            <span class="h-lbl">TIME</span>
+            <div class="h-acc" style="font-size:14px;">${s.tm}</div>
+            <div style="font-size:9px;color:var(--lmut);">${s.dt}</div>
+          </div>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  if (previewMode === 1) {
+    lcd.innerHTML = `
+      <div class="lcd-deck" style="${bgStyle}">
+        <div class="lcd-topbar">
+          <span><span class="dot ${connected ? 'on' : ''}" style="display:inline-block;margin-right:6px;"></span>${cfg.home.title}</span>
+          <span class="lcd-pill" onclick="setPreviewMode(0)">HOME</span>
+        </div>
+        <div class="lcd-grid">
+          ${cfg.apps.map((a, i) => `
+            <div class="lcd-tile ${a.enabled ? '' : 'empty'} ${i === selectedApp ? 'selected' : ''}"
+                 style="background:${a.color}" onclick="selectApp(${i}); setPreviewMode(2);">
+              ${a.enabled
+                ? `<div class="lcd-badge">${a.icon}</div><div class="lcd-name">${a.name}</div>`
+                : `<div style="font-size:24px;font-weight:700;">+</div><div class="lcd-sub">Empty</div>`}
+            </div>
+          `).join("")}
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  const a = cfg.apps[selectedApp];
+  lcd.innerHTML = `
+    <div class="lcd-deck" style="${bgStyle}">
+      <div class="lcd-topbar" style="background:${a.color}">
+        <span class="lcd-pill" style="background:#0f172a" onclick="setPreviewMode(1)">&lt; BACK</span>
+        <span>${a.name}</span>
+        <span class="lcd-pill" style="background:#0f172a" onclick="setPreviewMode(0)">HOME</span>
+      </div>
+      <div class="lcd-grid">
+        ${a.btns.map((b, i) => `
+          <div class="lcd-tile ${b.enabled ? '' : 'empty'}" style="background:${b.color}" onclick="testBtn(${i})">
+            ${b.enabled && b.toggleable ? '<div class="lcd-toggledot"></div>' : ''}
+            ${b.enabled
+              ? `<div class="lcd-name">${b.label}</div><div class="lcd-sub">${b.sub || b.value || ''}</div>`
+              : `<div class="lcd-sub">-</div>`}
+          </div>
+        `).join("")}
+      </div>
+    </div>
+  `;
+}
+
+async function pollStatus() {
+  try {
+    const data = await api("/api/status");
+    liveStats = data.stats;
+    setConnUI(data.connected, data.port);
+    if (data.bgVer && data.bgVer !== bgVer) {
+      bgVer = data.bgVer;
+      renderPreview();
+    } else if (previewMode === 0) {
+      renderPreview();
+    }
+
+    if (data.mic) {
+      const m = data.mic;
+      const txt = document.getElementById("micStatusText");
+      const sub = document.getElementById("micSubText");
+      const bar = document.getElementById("micPeakBar");
+      const btn = document.getElementById("btnUnmuteMic");
+      if (!m.available) {
+        txt.textContent = "🎤 Mic PC: Không tìm thấy micro!";
+        txt.style.color = "#f87171";
+        btn.style.display = "none";
+        bar.style.width = "0%";
+      } else if (m.muted) {
+        txt.textContent = `🔇 Mic PC: ĐANG BỊ MUTE TRONG WINDOWS (${m.volume}%)`;
+        txt.style.color = "#f87171";
+        sub.textContent = "Windows/Lenovo đang tắt mic toàn hệ thống — bấm nút bên phải để bật lại!";
+        btn.style.display = "";
+        bar.style.width = "0%";
+      } else {
+        txt.textContent = `🎤 Mic PC: ĐANG BẬT (${m.volume}%)`;
+        txt.style.color = "#4ade80";
+        sub.textContent = `Tín hiệu giọng nói: ${m.peak}% — Mic phần cứng hoạt động bình thường!`;
+        btn.style.display = "none";
+        bar.style.width = Math.min(100, m.peak) + "%";
+      }
+    }
+
+    const lb = document.getElementById("logBox");
+    lb.innerHTML = data.logs.map(l =>
+      `<div class="log-item log-${l.level}">[${l.time}] ${l.msg}</div>`
+    ).join("");
+  } catch (e) {}
+}
+
+init();
+</script>
+</body>
+</html>

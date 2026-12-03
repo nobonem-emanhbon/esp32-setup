@@ -1,0 +1,886 @@
+"""
+Angy Birds Deck — Local Web App Configurator & ESP32 USB Serial Bridge
+Runs on http://127.0.0.1:5050
+- Streams live PC telemetry (CPU, GPU, RAM, Drive C:, Network, Time) to ESP32
+- Executes real Windows shortcuts / app launches when ESP32 buttons are tapped
+- Syncs full 6-app x 6-button + Home Screen settings to ESP32 NVS Flash
+"""
+
+import base64
+import ctypes
+import ctypes.wintypes
+import datetime
+import hashlib
+import io
+import json
+import os
+import subprocess
+import threading
+import time
+import winreg
+from collections import deque
+
+import psutil
+import serial
+import serial.tools.list_ports
+from flask import Flask, Response, jsonify, request, send_from_directory
+
+try:
+    from PIL import Image, ImageOps
+    HAS_PIL = True
+except Exception:
+    HAS_PIL = False
+
+try:
+    import comtypes
+    from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume, IAudioMeterInformation
+    HAS_PYCAW = True
+except Exception:
+    HAS_PYCAW = False
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+CONFIG_PATH = os.path.join(BASE_DIR, "config.json")
+BG_CACHE_PATH = os.path.join(BASE_DIR, "bg_cache.jpg")
+GITHUB_URL = "https://github.com/nobonem-emanhbon/esp32-setup"
+
+app = Flask(__name__, static_folder=BASE_DIR)
+
+# ---------------- Default Configuration ----------------
+DEFAULT_CONFIG = {
+    "port": "COM4",
+    "baud": 115200,
+    "home": {
+        "title": "ANGY BIRDS",
+        "theme": 0,          # 0=Warm Cream, 1=Cyber Dark, 2=Midnight Neon, 3=Matcha Mint
+        "idleSec": 30,       # Auto return to Home Monitor after 30s idle
+        "rotation": 1,       # 1 or 3
+        "touchFlip": 0,      # 0=Normal, 1=FlipX, 2=FlipY, 3=FlipXY
+        "syncBg": False,     # Sync background with PC Main Display wallpaper
+        "widgets": {
+            "cpu": True,
+            "gpu": True,
+            "ram": True,
+            "drive": True,
+            "net": True,
+            "time": True,
+            "cat": True
+        }
+    },
+    "apps": [
+        {
+            "enabled": True,
+            "name": "Discord",
+            "icon": "DC",
+            "color": "#5865F2",
+            "targetProcess": "Discord.exe",
+            "launchCmd": "",
+            "btns": [
+                {"enabled": True, "label": "Mic",     "sub": "Shift+M", "color": "#ED4245", "toggleable": True,  "actionType": "hotkey", "value": "ctrl+shift+m"},
+                {"enabled": True, "label": "Cam",     "sub": "Shift+V", "color": "#5865F2", "toggleable": True,  "actionType": "hotkey", "value": "ctrl+shift+v"},
+                {"enabled": True, "label": "Deafen",  "sub": "Shift+D", "color": "#F59E0B", "toggleable": True,  "actionType": "hotkey", "value": "ctrl+shift+d"},
+                {"enabled": True, "label": "Share 1", "sub": "Shift+1", "color": "#10B981", "toggleable": True,  "actionType": "hotkey", "value": "ctrl+shift+1"},
+                {"enabled": True, "label": "Share 2", "sub": "Shift+2", "color": "#0EA5E9", "toggleable": True,  "actionType": "hotkey", "value": "ctrl+shift+2"},
+                {"enabled": True, "label": "Krisp",   "sub": "Shift+K", "color": "#8B5CF6", "toggleable": True,  "actionType": "hotkey", "value": "ctrl+shift+k"}
+            ]
+        },
+        {
+            "enabled": True,
+            "name": "Brave",
+            "icon": "BR",
+            "color": "#FB542B",
+            "targetProcess": "brave.exe",
+            "launchCmd": "",
+            "btns": [
+                {"enabled": True, "label": "New Tab", "sub": "Ctrl+T",   "color": "#FB542B", "toggleable": False, "actionType": "hotkey", "value": "ctrl+t"},
+                {"enabled": True, "label": "Close",   "sub": "Ctrl+W",   "color": "#EF4444", "toggleable": False, "actionType": "hotkey", "value": "ctrl+w"},
+                {"enabled": True, "label": "Reopen",  "sub": "Shift+T",  "color": "#F59E0B", "toggleable": False, "actionType": "hotkey", "value": "ctrl+shift+t"},
+                {"enabled": True, "label": "Private", "sub": "Shift+N",  "color": "#7C3AED", "toggleable": False, "actionType": "hotkey", "value": "ctrl+shift+n"},
+                {"enabled": True, "label": "Mute",    "sub": "Tab Aud",  "color": "#0EA5E9", "toggleable": True,  "actionType": "hotkey", "value": "ctrl+m"},
+                {"enabled": True, "label": "Reload",  "sub": "Hard F5",  "color": "#10B981", "toggleable": False, "actionType": "hotkey", "value": "ctrl+shift+r"}
+            ]
+        },
+        {
+            "enabled": True,
+            "name": "VS Code",
+            "icon": "VS",
+            "color": "#007ACC",
+            "targetProcess": "Code.exe",
+            "launchCmd": "",
+            "btns": [
+                {"enabled": True, "label": "Terminal", "sub": "Ctrl+`",   "color": "#007ACC", "toggleable": False, "actionType": "hotkey", "value": "ctrl+`"},
+                {"enabled": True, "label": "Cmd Pal",  "sub": "Shift+P",  "color": "#6366F1", "toggleable": False, "actionType": "hotkey", "value": "ctrl+shift+p"},
+                {"enabled": True, "label": "Save All", "sub": "Ctrl+S",   "color": "#10B981", "toggleable": False, "actionType": "hotkey", "value": "ctrl+s"},
+                {"enabled": True, "label": "Format",   "sub": "Alt+Sh+F", "color": "#F59E0B", "toggleable": False, "actionType": "hotkey", "value": "shift+alt+f"},
+                {"enabled": True, "label": "Run/Dbg",  "sub": "F5",       "color": "#22C55E", "toggleable": False, "actionType": "hotkey", "value": "f5"},
+                {"enabled": True, "label": "Comment",  "sub": "Ctrl+/",   "color": "#EC4899", "toggleable": False, "actionType": "hotkey", "value": "ctrl+/"}
+            ]
+        },
+        {
+            "enabled": False, "name": "Slot 4", "icon": "+", "color": "#334155", "launchCmd": "",
+            "btns": [{"enabled": False, "label": f"Key {i+1}", "sub": "", "color": "#1E293B", "toggleable": False, "actionType": "hotkey", "value": ""} for i in range(6)]
+        },
+        {
+            "enabled": False, "name": "Slot 5", "icon": "+", "color": "#334155", "launchCmd": "",
+            "btns": [{"enabled": False, "label": f"Key {i+1}", "sub": "", "color": "#1E293B", "toggleable": False, "actionType": "hotkey", "value": ""} for i in range(6)]
+        },
+        {
+            "enabled": False, "name": "Slot 6", "icon": "+", "color": "#334155", "launchCmd": "",
+            "btns": [{"enabled": False, "label": f"Key {i+1}", "sub": "", "color": "#1E293B", "toggleable": False, "actionType": "hotkey", "value": ""} for i in range(6)]
+        }
+    ]
+}
+
+def load_config():
+    if os.path.exists(CONFIG_PATH):
+        try:
+            with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
+    save_config(DEFAULT_CONFIG)
+    return json.loads(json.dumps(DEFAULT_CONFIG))
+
+def save_config(cfg):
+    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, indent=2, ensure_ascii=False)
+
+config = load_config()
+config_lock = threading.Lock()
+event_logs = deque(maxlen=60)
+
+def add_log(msg, level="info"):
+    ts = datetime.datetime.now().strftime("%H:%M:%S")
+    event_logs.appendleft({"time": ts, "level": level, "msg": msg})
+
+# ---------------- Win32 Keyboard / Shortcut Executor ----------------
+VK_MAP = {
+    "ctrl": 0x11, "control": 0x11,
+    "shift": 0x10,
+    "alt": 0x12,
+    "win": 0x5B, "meta": 0x5B,
+    "enter": 0x0D, "return": 0x0D,
+    "tab": 0x09, "esc": 0x1B, "escape": 0x1B,
+    "space": 0x20, "backspace": 0x08, "delete": 0x2E, "del": 0x2E,
+    "up": 0x26, "down": 0x28, "left": 0x25, "right": 0x27,
+    "home": 0x24, "end": 0x23, "pgup": 0x21, "pgdn": 0x22,
+    "`": 0xC0, "~": 0xC0, "grave": 0xC0,
+    "/": 0xBF, "?": 0xBF, "slash": 0xBF,
+    "\\": 0xDC, "-": 0xBD, "=": 0xBB, "[": 0xDB, "]": 0xDD,
+    ";": 0xBA, "'": 0xDE, ",": 0xBC, ".": 0xBE,
+    "vol_mute": 0xAD, "vol_down": 0xAE, "vol_up": 0xAF,
+    "next_track": 0xB0, "prev_track": 0xB1, "stop_media": 0xB2, "play_pause": 0xB3,
+}
+for _i in range(1, 25):
+    VK_MAP[f"f{_i}"] = 0x6F + _i
+for _c in "abcdefghijklmnopqrstuvwxyz":
+    VK_MAP[_c] = ord(_c.upper())
+for _d in "0123456789":
+    VK_MAP[_d] = ord(_d)
+
+user32 = ctypes.windll.user32
+INPUT_KEYBOARD = 1
+KEYEVENTF_EXTENDEDKEY = 0x0001
+KEYEVENTF_KEYUP = 0x0002
+
+EXTENDED_VKS = {
+    0x5B, 0x26, 0x28, 0x25, 0x27, 0x24, 0x23, 0x21, 0x22, 0x2E,
+    0xAD, 0xAE, 0xAF, 0xB0, 0xB1, 0xB2, 0xB3
+}
+
+class MOUSEINPUT(ctypes.Structure):
+    _fields_ = [
+        ("dx", ctypes.c_long), ("dy", ctypes.c_long), ("mouseData", ctypes.c_ulong),
+        ("dwFlags", ctypes.c_ulong), ("time", ctypes.c_ulong), ("dwExtraInfo", ctypes.POINTER(ctypes.c_ulong))
+    ]
+
+class KEYBDINPUT(ctypes.Structure):
+    _fields_ = [
+        ("wVk", ctypes.c_ushort), ("wScan", ctypes.c_ushort),
+        ("dwFlags", ctypes.c_ulong), ("time", ctypes.c_ulong), ("dwExtraInfo", ctypes.POINTER(ctypes.c_ulong))
+    ]
+
+class HARDWAREINPUT(ctypes.Structure):
+    _fields_ = [("uMsg", ctypes.c_ulong), ("wParamL", ctypes.c_ushort), ("wParamH", ctypes.c_ushort)]
+
+class INPUT_UNION(ctypes.Union):
+    _fields_ = [("mi", MOUSEINPUT), ("ki", KEYBDINPUT), ("hi", HARDWAREINPUT)]
+
+class INPUT(ctypes.Structure):
+    _fields_ = [("type", ctypes.c_ulong), ("ii", INPUT_UNION)]
+
+def _send_vk(vk: int, up: bool = False):
+    scan = user32.MapVirtualKeyW(vk, 0)
+    flags = (KEYEVENTF_KEYUP if up else 0) | (KEYEVENTF_EXTENDEDKEY if vk in EXTENDED_VKS else 0)
+    inp = INPUT(type=INPUT_KEYBOARD, ii=INPUT_UNION(ki=KEYBDINPUT(wVk=vk, wScan=scan, dwFlags=flags, time=0, dwExtraInfo=None)))
+    user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))
+
+def send_hotkey(combo: str):
+    parts = [p.strip().lower() for p in combo.split("+") if p.strip()]
+    vks = [VK_MAP[p] for p in parts if p in VK_MAP]
+    if not vks:
+        return False
+    for vk in vks:
+        _send_vk(vk, up=False)
+        time.sleep(0.025)
+    time.sleep(0.06)
+    for vk in reversed(vks):
+        _send_vk(vk, up=True)
+        time.sleep(0.02)
+    return True
+
+def find_window_by_process(proc_name: str, app_name: str = ""):
+    """Find a visible top-level window HWND belonging to proc_name (or title matching app_name)."""
+    target = proc_name.strip().lower()
+    if not target:
+        return None
+    if not target.endswith(".exe"):
+        target += ".exe"
+
+    matching_pids = set()
+    for p in psutil.process_iter(["pid", "name"]):
+        try:
+            if (p.info["name"] or "").lower() == target:
+                matching_pids.add(p.info["pid"])
+        except Exception:
+            pass
+
+    found_pid = []
+    found_title = []
+    title_hint = app_name.strip().lower()
+    EnumWindowsProc = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.wintypes.HWND, ctypes.wintypes.LPARAM)
+
+    def callback(hwnd, lparam):
+        if user32.IsWindowVisible(hwnd):
+            ln = user32.GetWindowTextLengthW(hwnd)
+            if ln > 0:
+                pid = ctypes.c_ulong()
+                user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                if pid.value in matching_pids:
+                    found_pid.append(hwnd)
+                    return False
+                if title_hint:
+                    buf = ctypes.create_unicode_buffer(ln + 1)
+                    user32.GetWindowTextW(hwnd, buf, ln + 1)
+                    if title_hint in buf.value.lower():
+                        found_title.append(hwnd)
+        return True
+
+    user32.EnumWindows(EnumWindowsProc(callback), 0)
+    if found_pid:
+        return found_pid[0]
+    if found_title:
+        return found_title[0]
+    return None
+
+def get_mic_status():
+    """Read real Windows Microphone status: available, muted, volume %, and live audio peak %."""
+    if not HAS_PYCAW:
+        return {"available": False, "muted": False, "volume": 0, "peak": 0, "error": "pycaw missing"}
+    try:
+        comtypes.CoInitialize()
+        dev = AudioUtilities.GetMicrophone()
+        if not dev:
+            return {"available": False, "muted": True, "volume": 0, "peak": 0, "error": "No mic found"}
+        vol_iface = dev.Activate(IAudioEndpointVolume._iid_, comtypes.CLSCTX_ALL, None)
+        vol = ctypes.cast(vol_iface, ctypes.POINTER(IAudioEndpointVolume))
+        muted = bool(vol.GetMute())
+        level = int(round(vol.GetMasterVolumeLevelScalar() * 100))
+        peak = 0
+        try:
+            meter_iface = dev.Activate(IAudioMeterInformation._iid_, comtypes.CLSCTX_ALL, None)
+            meter = ctypes.cast(meter_iface, ctypes.POINTER(IAudioMeterInformation))
+            peak = int(round(meter.GetPeakValue() * 100))
+        except Exception:
+            pass
+        return {"available": True, "muted": muted, "volume": level, "peak": peak}
+    except Exception as e:
+        return {"available": False, "muted": False, "volume": 0, "peak": 0, "error": str(e)}
+    finally:
+        try:
+            comtypes.CoUninitialize()
+        except Exception:
+            pass
+
+def set_system_mic_mute(mute: bool):
+    if not HAS_PYCAW:
+        return False
+    try:
+        comtypes.CoInitialize()
+        dev = AudioUtilities.GetMicrophone()
+        if not dev:
+            return False
+        vol_iface = dev.Activate(IAudioEndpointVolume._iid_, comtypes.CLSCTX_ALL, None)
+        vol = ctypes.cast(vol_iface, ctypes.POINTER(IAudioEndpointVolume))
+        vol.SetMute(1 if mute else 0, None)
+        return True
+    except Exception:
+        return False
+    finally:
+        try:
+            comtypes.CoUninitialize()
+        except Exception:
+            pass
+
+# ---------------- Main Display Wallpaper Sync ----------------
+bg_state_lock = threading.Lock()
+last_bg_hash = ""
+bg_version = int(time.time())
+
+def get_main_display_wallpaper_path():
+    """Detect Windows Main Display wallpaper (Monitor 0 on multi-monitor setups)."""
+    # 1. Check Monitor 0 (Main Display) cache in Windows Registry
+    try:
+        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Control Panel\Desktop")
+        for val_name in ("TranscodedImageCache_000", "TranscodedImageCache"):
+            try:
+                raw, _ = winreg.QueryValueEx(key, val_name)
+                if isinstance(raw, bytes) and len(raw) > 24:
+                    path = raw[24:].decode("utf-16-le", errors="ignore").split("\x00")[0].strip()
+                    if path and os.path.isfile(path):
+                        winreg.CloseKey(key)
+                        return path
+            except FileNotFoundError:
+                pass
+        winreg.CloseKey(key)
+    except Exception:
+        pass
+
+    # 2. SystemParametersInfoW (SPI_GETDESKWALLPAPER — Primary / Main Display)
+    try:
+        buf = ctypes.create_unicode_buffer(512)
+        if user32.SystemParametersInfoW(0x0073, 512, buf, 0):
+            if buf.value and os.path.isfile(buf.value):
+                return buf.value
+    except Exception:
+        pass
+
+    # 3. Fallback: TranscodedWallpaper (Windows Spotlight / Slideshow)
+    tw = os.path.expandvars(r"%APPDATA%\Microsoft\Windows\Themes\TranscodedWallpaper")
+    if os.path.isfile(tw):
+        return tw
+    return None
+
+def build_wallpaper_jpeg():
+    """Load Main Display wallpaper, fit to 320x240 baseline JPEG for ESP32 & preview."""
+    if not HAS_PIL:
+        return None, None, "Chưa cài thư viện Pillow"
+    src = get_main_display_wallpaper_path()
+    if not src:
+        return None, None, "Không tìm thấy hình nền Main Display"
+    try:
+        with Image.open(src) as im:
+            im = im.convert("RGB")
+            im = ImageOps.fit(im, (320, 240), method=Image.Resampling.LANCZOS)
+            out = io.BytesIO()
+            im.save(out, format="JPEG", quality=70, optimize=True, progressive=False)
+            data = out.getvalue()
+        with open(BG_CACHE_PATH, "wb") as f:
+            f.write(data)
+        h = hashlib.md5(data).hexdigest()
+        return data, h, src
+    except Exception as e:
+        return None, None, str(e)
+
+def focus_window(hwnd):
+    if not hwnd:
+        return False
+    SW_RESTORE = 9
+    if user32.IsIconic(hwnd):
+        user32.ShowWindow(hwnd, SW_RESTORE)
+    # Tap Alt briefly to bypass Windows foreground lock cleanly
+    _send_vk(0x12, up=False)
+    _send_vk(0x12, up=True)
+    user32.SetForegroundWindow(hwnd)
+    time.sleep(0.08)
+    return True
+
+def execute_button_action(app_idx: int, btn_idx: int):
+    with config_lock:
+        if not (0 <= app_idx < len(config["apps"])):
+            return
+        app_obj = config["apps"][app_idx]
+        if not (0 <= btn_idx < len(app_obj["btns"])):
+            return
+        btn = app_obj["btns"][btn_idx]
+        atype = btn.get("actionType", "hotkey")
+        val = (btn.get("value") or "").strip()
+        label = btn.get("label", "")
+        aname = app_obj.get("name", "")
+        target_proc = (app_obj.get("targetProcess") or "").strip()
+
+    if not val:
+        add_log(f"[{aname} -> {label}] Chưa gán phím tắt/lệnh!", "warn")
+        return
+
+    try:
+        if atype == "hotkey":
+            prev_hwnd = user32.GetForegroundWindow()
+            switched = False
+            if target_proc:
+                target_hwnd = find_window_by_process(target_proc, aname)
+                if not target_hwnd:
+                    add_log(f"[{aname} -> {label}] Bỏ qua: Không thấy cửa sổ {target_proc} đang mở!", "warn")
+                    return
+                if prev_hwnd != target_hwnd:
+                    focus_window(target_hwnd)
+                    switched = True
+
+            ok = send_hotkey(val)
+            if switched and prev_hwnd:
+                time.sleep(0.10)
+                user32.SetForegroundWindow(prev_hwnd)
+            add_log(
+                f"[{aname} -> {label}] Gửi '{val}' riêng vào {target_proc or 'PC'}" if ok else f"Phím tắt không hợp lệ: {val}",
+                "ok" if ok else "err"
+            )
+        elif atype == "launch":
+            os.startfile(val)
+            add_log(f"[{aname} -> {label}] Mở: {val}", "ok")
+        elif atype == "media":
+            ok = send_hotkey(val)
+            add_log(f"[{aname} -> {label}] Media: {val}", "ok" if ok else "err")
+    except Exception as e:
+        add_log(f"Lỗi thực thi [{label}]: {e}", "err")
+
+# ---------------- Hardware Telemetry Collector ----------------
+latest_stats = {
+    "cp": 0, "ct": 0.0, "cw": 0.0,
+    "gp": 0, "gt": 0.0, "gw": 0.0,
+    "ru": 0.0, "rt": round(psutil.virtual_memory().total / (1024 ** 3), 1),
+    "dc": 0, "nu": 0.0, "nd": 0.0,
+    "tm": "--:--:--", "dt": "---- -- --"
+}
+stats_lock = threading.Lock()
+
+def read_nvidia_gpu():
+    try:
+        out = subprocess.check_output(
+            ["nvidia-smi", "--query-gpu=utilization.gpu,temperature.gpu,power.draw", "--format=csv,noheader,nounits"],
+            stderr=subprocess.DEVNULL,
+            creationflags=0x08000000,
+            timeout=1.5
+        ).decode("utf-8", errors="ignore").strip()
+        line = out.splitlines()[0]
+        parts = [p.strip() for p in line.split(",")]
+        return int(float(parts[0])), float(parts[1]), float(parts[2])
+    except Exception:
+        return 0, 0.0, 0.0
+
+def telemetry_loop():
+    prev_net = psutil.net_io_counters()
+    prev_t = time.time()
+    psutil.cpu_percent(interval=None)
+
+    while True:
+        time.sleep(1.0)
+        now = time.time()
+        dt_sec = max(0.2, now - prev_t)
+        prev_t = now
+
+        cpu_pct = int(round(psutil.cpu_percent(interval=None)))
+        # Approximate CPU temp/power cleanly when kernel sensor isn't exposed without admin
+        cpu_temp = round(40.0 + cpu_pct * 0.42, 1)
+        cpu_power = round(12.0 + cpu_pct * 0.55, 1)
+
+        gpu_pct, gpu_temp, gpu_power = read_nvidia_gpu()
+
+        vm = psutil.virtual_memory()
+        ram_total = round(vm.total / (1024 ** 3), 1)
+        ram_used = round(vm.used / (1024 ** 3), 1)
+
+        try:
+            drv_pct = int(round(psutil.disk_usage("C:\\").percent))
+        except Exception:
+            drv_pct = 0
+
+        cur_net = psutil.net_io_counters()
+        net_up = round(max(0.0, (cur_net.bytes_sent - prev_net.bytes_sent) / 1024.0 / dt_sec), 1)
+        net_dn = round(max(0.0, (cur_net.bytes_recv - prev_net.bytes_recv) / 1024.0 / dt_sec), 1)
+        prev_net = cur_net
+
+        dt_now = datetime.datetime.now()
+        packet = {
+            "t": "sys",
+            "cp": cpu_pct, "ct": cpu_temp, "cw": cpu_power,
+            "gp": gpu_pct, "gt": gpu_temp, "gw": gpu_power,
+            "ru": ram_used, "rt": ram_total,
+            "dc": drv_pct,
+            "nu": net_up, "nd": net_dn,
+            "tm": dt_now.strftime("%H:%M:%S"),
+            "dt": dt_now.strftime("%Y-%m-%d")
+        }
+
+        with stats_lock:
+            latest_stats.update(packet)
+
+        if not bridge.bg_busy:
+            bridge.send_json(packet)
+
+# ---------------- USB Serial Bridge ----------------
+class SerialBridge:
+    def __init__(self):
+        self.ser = None
+        self.lock = threading.Lock()
+        self.connected = False
+        self.port_name = ""
+        self.esp_screen = 1
+        self.esp_app = 0
+        self.bg_busy = False
+        self.running = True
+        self.reader_thread = threading.Thread(target=self._read_loop, daemon=True)
+        self.reader_thread.start()
+
+    def connect(self, port_name: str, baud: int = 115200):
+        self.disconnect()
+        try:
+            s = serial.Serial()
+            s.port = port_name
+            s.baudrate = baud
+            s.timeout = 0.2
+            s.dtr = False
+            s.rts = False
+            s.open()
+            with self.lock:
+                self.ser = s
+                self.connected = True
+                self.port_name = port_name
+            add_log(f"Đã kết nối ESP32 trên cổng {port_name}", "ok")
+            time.sleep(0.3)
+            self.send_json({"t": "ping"})
+            return True, f"Connected to {port_name}"
+        except Exception as e:
+            add_log(f"Không thể mở cổng {port_name}: {e}", "err")
+            return False, str(e)
+
+    def disconnect(self):
+        with self.lock:
+            if self.ser:
+                try:
+                    self.ser.close()
+                except Exception:
+                    pass
+                self.ser = None
+            was = self.connected
+            self.connected = False
+        if was:
+            add_log("Đã ngắt kết nối cổng COM (sẵn sàng để nạp code trên Arduino IDE)", "warn")
+
+    def send_json(self, obj: dict):
+        with self.lock:
+            if not self.ser or not self.connected:
+                return False
+            try:
+                line = (json.dumps(obj, separators=(",", ":")) + "\n").encode("utf-8")
+                self.ser.write(line)
+                return True
+            except Exception as e:
+                self.connected = False
+                try:
+                    self.ser.close()
+                except Exception:
+                    pass
+                self.ser = None
+                add_log(f"Mất kết nối Serial: {e}", "err")
+                return False
+
+    def sync_full_config(self, cfg: dict):
+        if not self.connected:
+            return False
+        h = cfg["home"]
+        w = h["widgets"]
+        mask = (
+            (1 if w.get("cpu") else 0) << 0 |
+            (1 if w.get("gpu") else 0) << 1 |
+            (1 if w.get("ram") else 0) << 2 |
+            (1 if w.get("drive") else 0) << 3 |
+            (1 if w.get("net") else 0) << 4 |
+            (1 if w.get("time") else 0) << 5 |
+            (1 if w.get("cat") else 0) << 6
+        )
+        self.send_json({
+            "t": "home",
+            "th": int(h.get("theme", 0)),
+            "to": int(h.get("idleSec", 30)),
+            "ti": str(h.get("title", "ANGY BIRDS"))[:15],
+            "rot": int(h.get("rotation", 1)),
+            "tf": int(h.get("touchFlip", 0)),
+            "m": mask
+        })
+        time.sleep(0.06)
+        for i, a in enumerate(cfg["apps"][:6]):
+            self.send_json({
+                "t": "app",
+                "i": i,
+                "e": 1 if a.get("enabled") else 0,
+                "n": str(a.get("name", ""))[:13],
+                "ic": str(a.get("icon", "+"))[:3],
+                "c": a.get("color", "#334155")
+            })
+            time.sleep(0.04)
+            for b_idx, b in enumerate(a.get("btns", [])[:6]):
+                self.send_json({
+                    "t": "btn",
+                    "a": i,
+                    "b": b_idx,
+                    "e": 1 if b.get("enabled") else 0,
+                    "tg": 1 if b.get("toggleable") else 0,
+                    "n": str(b.get("label", ""))[:13],
+                    "s": str(b.get("sub", ""))[:13],
+                    "c": b.get("color", "#1E293B")
+                })
+                time.sleep(0.025)
+        add_log("Đã đồng bộ toàn bộ cấu hình (Home + 6 Apps + 36 nút) xuống ESP32 Flash!", "ok")
+        return True
+
+    def push_wallpaper(self, jpeg_bytes: bytes):
+        if not self.connected or not jpeg_bytes:
+            return False
+        self.bg_busy = True
+        try:
+            self.send_json({"t": "bgstart", "sz": len(jpeg_bytes)})
+            time.sleep(0.12)
+            chunk_size = 240
+            for i in range(0, len(jpeg_bytes), chunk_size):
+                chunk = jpeg_bytes[i:i + chunk_size]
+                b64 = base64.b64encode(chunk).decode("ascii")
+                if not self.send_json({"t": "bgc", "d": b64}):
+                    return False
+                time.sleep(0.022)
+            time.sleep(0.08)
+            self.send_json({"t": "bgend", "on": 1})
+            add_log(f"🖼️ Đã đồng bộ hình nền Main Display ({round(len(jpeg_bytes)/1024, 1)} KB) xuống ESP32!", "ok")
+            return True
+        finally:
+            self.bg_busy = False
+
+    def disable_wallpaper(self):
+        if self.connected:
+            self.send_json({"t": "bgoff"})
+            add_log("🎨 Đã tắt đồng bộ hình nền PC — quay về Theme màu mặc định.", "info")
+        return True
+
+    def _read_loop(self):
+        while self.running:
+            line = None
+            with self.lock:
+                if self.ser and self.connected:
+                    try:
+                        if self.ser.in_waiting:
+                            line = self.ser.readline().decode("utf-8", errors="ignore").strip()
+                    except Exception:
+                        self.connected = False
+            if line:
+                self._handle_line(line)
+            else:
+                time.sleep(0.03)
+
+    def _handle_line(self, line: str):
+        if not line.startswith("{"):
+            return
+        try:
+            msg = json.loads(line)
+        except Exception:
+            return
+        t = msg.get("t")
+        if t == "act":
+            execute_button_action(int(msg.get("app", 0)), int(msg.get("btn", 0)))
+        elif t == "open":
+            idx = int(msg.get("app", 0))
+            self.esp_screen = 2
+            self.esp_app = idx
+            with config_lock:
+                aname = config["apps"][idx]["name"] if 0 <= idx < len(config["apps"]) else ""
+                lcmd = config["apps"][idx].get("launchCmd", "").strip() if 0 <= idx < len(config["apps"]) else ""
+            add_log(f"ESP32 mở thư mục ứng dụng: {aname}", "info")
+            if lcmd:
+                try:
+                    os.startfile(lcmd)
+                except Exception as e:
+                    add_log(f"Không mở được {lcmd}: {e}", "warn")
+        elif t == "state":
+            self.esp_screen = int(msg.get("sc", 1))
+            self.esp_app = int(msg.get("app", 0))
+        elif t in ("ready", "pong"):
+            add_log(f"ESP32 phản hồi: {msg.get('fw', 'OK')}", "ok")
+        elif t == "calok":
+            add_log(f"🎯 Đã lưu cân chỉnh cảm ứng: X({msg.get('x0')}..{msg.get('x1')}), Y({msg.get('y0')}..{msg.get('y1')})", "ok")
+        elif t == "tch":
+            add_log(f"Touch raw({msg.get('rx')},{msg.get('ry')}) -> px({msg.get('tx')},{msg.get('ty')})", "info")
+
+bridge = SerialBridge()
+
+# ---------------- HTTP API Routes ----------------
+@app.route("/")
+def index():
+    return send_from_directory(BASE_DIR, "index.html")
+
+@app.route("/api/ports")
+def api_ports():
+    ports = [{"device": p.device, "desc": p.description} for p in serial.tools.list_ports.comports()]
+    return jsonify({"ports": ports, "connected": bridge.connected, "current": bridge.port_name})
+
+@app.route("/api/connect", methods=["POST"])
+def api_connect():
+    data = request.json or {}
+    port = data.get("port", config.get("port", "COM4"))
+    with config_lock:
+        config["port"] = port
+        save_config(config)
+    ok, msg = bridge.connect(port)
+    return jsonify({"ok": ok, "message": msg, "connected": bridge.connected})
+
+@app.route("/api/disconnect", methods=["POST"])
+def api_disconnect():
+    bridge.disconnect()
+    return jsonify({"ok": True, "connected": False})
+
+@app.route("/api/config", methods=["GET", "POST"])
+def api_config():
+    global config
+    if request.method == "GET":
+        with config_lock:
+            return jsonify(config)
+    data = request.json
+    with config_lock:
+        config = data
+        save_config(config)
+    synced = False
+    if bridge.connected:
+        synced = bridge.sync_full_config(config)
+    return jsonify({"ok": True, "synced": synced})
+
+@app.route("/api/sync", methods=["POST"])
+def api_sync():
+    with config_lock:
+        cfg_copy = json.loads(json.dumps(config))
+    if not bridge.connected:
+        return jsonify({"ok": False, "message": "Chưa kết nối cổng COM ESP32!"})
+    ok = bridge.sync_full_config(cfg_copy)
+    return jsonify({"ok": ok})
+
+@app.route("/api/nav", methods=["POST"])
+def api_nav():
+    data = request.json or {}
+    sc = int(data.get("sc", 0))
+    a = int(data.get("a", 0))
+    ok = bridge.send_json({"t": "nav", "sc": sc, "a": a})
+    return jsonify({"ok": ok})
+
+@app.route("/api/calibrate", methods=["POST"])
+def api_calibrate():
+    if not bridge.connected:
+        return jsonify({"ok": False, "message": "Hãy kết nối ESP32 trước!"})
+    ok = bridge.send_json({"t": "calstart"})
+    add_log("🎯 Đã mở màn hình cân chỉnh 2 điểm trên ESP32 (chạm dấu + trên-trái, rồi dưới-phải)", "warn")
+    return jsonify({"ok": ok})
+
+@app.route("/api/test", methods=["POST"])
+def api_test():
+    data = request.json or {}
+    execute_button_action(int(data.get("app", 0)), int(data.get("btn", 0)))
+    return jsonify({"ok": True})
+
+@app.route("/api/mic/unmute", methods=["POST"])
+def api_mic_unmute():
+    ok = set_system_mic_mute(False)
+    add_log("🎤 Đã bật lại Mic hệ thống Windows!" if ok else "Không thể điều khiển Mic hệ thống", "ok" if ok else "err")
+    return jsonify({"ok": ok, "mic": get_mic_status()})
+
+@app.route("/api/bg.jpg")
+def api_bg_jpg():
+    if not os.path.isfile(BG_CACHE_PATH):
+        build_wallpaper_jpeg()
+    if os.path.isfile(BG_CACHE_PATH):
+        with open(BG_CACHE_PATH, "rb") as f:
+            return Response(f.read(), mimetype="image/jpeg", headers={"Cache-Control": "no-store"})
+    return ("Not found", 404)
+
+@app.route("/api/bg/toggle", methods=["POST"])
+def api_bg_toggle():
+    global last_bg_hash, bg_version
+    data = request.json or {}
+    enabled = bool(data.get("enabled", False))
+    with config_lock:
+        config["home"]["syncBg"] = enabled
+        save_config(config)
+
+    if not enabled:
+        bridge.disable_wallpaper()
+        return jsonify({"ok": True, "syncBg": False, "bgVer": bg_version})
+
+    jpg, h, info = build_wallpaper_jpeg()
+    if not jpg:
+        add_log(f"Lỗi đọc hình nền Main Display: {info}", "err")
+        return jsonify({"ok": False, "syncBg": False, "message": info})
+
+    with bg_state_lock:
+        last_bg_hash = h
+        bg_version = int(time.time())
+
+    if bridge.connected:
+        threading.Thread(target=bridge.push_wallpaper, args=(jpg,), daemon=True).start()
+    else:
+        add_log("🖼️ Đã đọc hình nền Main Display (sẽ đẩy xuống ESP32 ngay khi kết nối COM)", "info")
+    return jsonify({"ok": True, "syncBg": True, "bgVer": bg_version, "source": info})
+
+def wallpaper_watch_loop():
+    global last_bg_hash, bg_version
+    pushed_conn_id = 0
+    while True:
+        time.sleep(5.0)
+        with config_lock:
+            enabled = bool(config.get("home", {}).get("syncBg", False))
+        if not enabled:
+            continue
+        jpg, h, _ = build_wallpaper_jpeg()
+        if not jpg:
+            continue
+        need_push = False
+        with bg_state_lock:
+            if h != last_bg_hash:
+                last_bg_hash = h
+                bg_version = int(time.time())
+                need_push = True
+        cur_conn = id(bridge.ser) if bridge.connected and bridge.ser else 0
+        if cur_conn and (need_push or cur_conn != pushed_conn_id):
+            pushed_conn_id = cur_conn
+            bridge.push_wallpaper(jpg)
+
+@app.route("/api/status")
+def api_status():
+    with stats_lock:
+        st = dict(latest_stats)
+    with config_lock:
+        sync_bg = bool(config.get("home", {}).get("syncBg", False))
+    return jsonify({
+        "connected": bridge.connected,
+        "port": bridge.port_name,
+        "espScreen": bridge.esp_screen,
+        "espApp": bridge.esp_app,
+        "stats": st,
+        "mic": get_mic_status(),
+        "syncBg": sync_bg,
+        "bgVer": bg_version,
+        "githubUrl": GITHUB_URL,
+        "logs": list(event_logs)[:25]
+    })
+
+if __name__ == "__main__":
+    t = threading.Thread(target=telemetry_loop, daemon=True)
+    t.start()
+    w = threading.Thread(target=wallpaper_watch_loop, daemon=True)
+    w.start()
+    add_log("Angy Birds Studio Web App đã khởi động tại http://127.0.0.1:5050", "ok")
+    # Auto-connect configured COM port on startup
+    def _auto_conn():
+        time.sleep(1.0)
+        with config_lock:
+            p = config.get("port", "COM4")
+        if p:
+            bridge.connect(p)
+    threading.Thread(target=_auto_conn, daemon=True).start()
+    print("=" * 60)
+    print("  ANGY BIRDS DECK — Web App Studio & ESP32 Bridge")
+    print("  URL: http://127.0.0.1:5050")
+    print("=" * 60)
+    app.run(host="127.0.0.1", port=5050, debug=False, use_reloader=False)

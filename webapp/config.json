@@ -1,0 +1,403 @@
+{
+  "apps": [
+    {
+      "btns": [
+        {
+          "actionType": "hotkey",
+          "color": "#ED4245",
+          "enabled": true,
+          "label": "Mic",
+          "sub": "Shift+M",
+          "toggleable": true,
+          "value": "ctrl+shift+m"
+        },
+        {
+          "actionType": "hotkey",
+          "color": "#5865F2",
+          "enabled": true,
+          "label": "Cam",
+          "sub": "Shift+V",
+          "toggleable": true,
+          "value": "ctrl+shift+v"
+        },
+        {
+          "actionType": "hotkey",
+          "color": "#F59E0B",
+          "enabled": true,
+          "label": "Deafen",
+          "sub": "Shift+D",
+          "toggleable": true,
+          "value": "ctrl+shift+d"
+        },
+        {
+          "actionType": "hotkey",
+          "color": "#10B981",
+          "enabled": true,
+          "label": "Share 1",
+          "sub": "Shift+1",
+          "toggleable": true,
+          "value": "ctrl+shift+1"
+        },
+        {
+          "actionType": "hotkey",
+          "color": "#0EA5E9",
+          "enabled": true,
+          "label": "Share 2",
+          "sub": "Shift+2",
+          "toggleable": true,
+          "value": "ctrl+shift+2"
+        },
+        {
+          "actionType": "hotkey",
+          "color": "#8B5CF6",
+          "enabled": true,
+          "label": "Krisp",
+          "sub": "Shift+K",
+          "toggleable": true,
+          "value": "ctrl+shift+k"
+        }
+      ],
+      "color": "#5865F2",
+      "enabled": true,
+      "icon": "DC",
+      "launchCmd": "",
+      "name": "Discord",
+      "targetProcess": "Discord.exe"
+    },
+    {
+      "btns": [
+        {
+          "actionType": "hotkey",
+          "color": "#FB542B",
+          "enabled": true,
+          "label": "New Tab",
+          "sub": "Ctrl+T",
+          "toggleable": false,
+          "value": "ctrl+t"
+        },
+        {
+          "actionType": "hotkey",
+          "color": "#EF4444",
+          "enabled": true,
+          "label": "Close",
+          "sub": "Ctrl+W",
+          "toggleable": false,
+          "value": "ctrl+w"
+        },
+        {
+          "actionType": "hotkey",
+          "color": "#F59E0B",
+          "enabled": true,
+          "label": "Reopen",
+          "sub": "Shift+T",
+          "toggleable": false,
+          "value": "ctrl+shift+t"
+        },
+        {
+          "actionType": "hotkey",
+          "color": "#7C3AED",
+          "enabled": true,
+          "label": "Private",
+          "sub": "Shift+N",
+          "toggleable": false,
+          "value": "ctrl+shift+n"
+        },
+        {
+          "actionType": "hotkey",
+          "color": "#0EA5E9",
+          "enabled": true,
+          "label": "Mute",
+          "sub": "Tab Aud",
+          "toggleable": true,
+          "value": "ctrl+m"
+        },
+        {
+          "actionType": "hotkey",
+          "color": "#10B981",
+          "enabled": true,
+          "label": "Reload",
+          "sub": "Hard F5",
+          "toggleable": false,
+          "value": "ctrl+shift+r"
+        }
+      ],
+      "color": "#FB542B",
+      "enabled": true,
+      "icon": "BR",
+      "launchCmd": "",
+      "name": "Brave",
+      "targetProcess": "brave.exe"
+    },
+    {
+      "btns": [
+        {
+          "actionType": "hotkey",
+          "color": "#007ACC",
+          "enabled": true,
+          "label": "Terminal",
+          "sub": "Ctrl+`",
+          "toggleable": false,
+          "value": "ctrl+`"
+        },
+        {
+          "actionType": "hotkey",
+          "color": "#6366F1",
+          "enabled": true,
+          "label": "Cmd Pal",
+          "sub": "Shift+P",
+          "toggleable": false,
+          "value": "ctrl+shift+p"
+        },
+        {
+          "actionType": "hotkey",
+          "color": "#10B981",
+          "enabled": true,
+          "label": "Save All",
+          "sub": "Ctrl+S",
+          "toggleable": false,
+          "value": "ctrl+s"
+        },
+        {
+          "actionType": "hotkey",
+          "color": "#F59E0B",
+          "enabled": true,
+          "label": "Format",
+          "sub": "Alt+Sh+F",
+          "toggleable": false,
+          "value": "shift+alt+f"
+        },
+        {
+          "actionType": "hotkey",
+          "color": "#22C55E",
+          "enabled": true,
+          "label": "Run/Dbg",
+          "sub": "F5",
+          "toggleable": false,
+          "value": "f5"
+        },
+        {
+          "actionType": "hotkey",
+          "color": "#EC4899",
+          "enabled": true,
+          "label": "Comment",
+          "sub": "Ctrl+/",
+          "toggleable": false,
+          "value": "ctrl+/"
+        }
+      ],
+      "color": "#007ACC",
+      "enabled": true,
+      "icon": "VS",
+      "launchCmd": "",
+      "name": "VS Code",
+      "targetProcess": "Code.exe"
+    },
+    {
+      "btns": [
+        {
+          "actionType": "hotkey",
+          "color": "#1E293B",
+          "enabled": false,
+          "label": "Key 1",
+          "sub": "",
+          "toggleable": false,
+          "value": ""
+        },
+        {
+          "actionType": "hotkey",
+          "color": "#1E293B",
+          "enabled": false,
+          "label": "Key 2",
+          "sub": "",
+          "toggleable": false,
+          "value": ""
+        },
+        {
+          "actionType": "hotkey",
+          "color": "#1E293B",
+          "enabled": false,
+          "label": "Key 3",
+          "sub": "",
+          "toggleable": false,
+          "value": ""
+        },
+        {
+          "actionType": "hotkey",
+          "color": "#1E293B",
+          "enabled": false,
+          "label": "Key 4",
+          "sub": "",
+          "toggleable": false,
+          "value": ""
+        },
+        {
+          "actionType": "hotkey",
+          "color": "#1E293B",
+          "enabled": false,
+          "label": "Key 5",
+          "sub": "",
+          "toggleable": false,
+          "value": ""
+        },
+        {
+          "actionType": "hotkey",
+          "color": "#1E293B",
+          "enabled": false,
+          "label": "Key 6",
+          "sub": "",
+          "toggleable": false,
+          "value": ""
+        }
+      ],
+      "color": "#334155",
+      "enabled": false,
+      "icon": "+",
+      "launchCmd": "",
+      "name": "Slot 4"
+    },
+    {
+      "btns": [
+        {
+          "actionType": "hotkey",
+          "color": "#1E293B",
+          "enabled": false,
+          "label": "Key 1",
+          "sub": "",
+          "toggleable": false,
+          "value": ""
+        },
+        {
+          "actionType": "hotkey",
+          "color": "#1E293B",
+          "enabled": false,
+          "label": "Key 2",
+          "sub": "",
+          "toggleable": false,
+          "value": ""
+        },
+        {
+          "actionType": "hotkey",
+          "color": "#1E293B",
+          "enabled": false,
+          "label": "Key 3",
+          "sub": "",
+          "toggleable": false,
+          "value": ""
+        },
+        {
+          "actionType": "hotkey",
+          "color": "#1E293B",
+          "enabled": false,
+          "label": "Key 4",
+          "sub": "",
+          "toggleable": false,
+          "value": ""
+        },
+        {
+          "actionType": "hotkey",
+          "color": "#1E293B",
+          "enabled": false,
+          "label": "Key 5",
+          "sub": "",
+          "toggleable": false,
+          "value": ""
+        },
+        {
+          "actionType": "hotkey",
+          "color": "#1E293B",
+          "enabled": false,
+          "label": "Key 6",
+          "sub": "",
+          "toggleable": false,
+          "value": ""
+        }
+      ],
+      "color": "#334155",
+      "enabled": false,
+      "icon": "+",
+      "launchCmd": "",
+      "name": "Slot 5"
+    },
+    {
+      "btns": [
+        {
+          "actionType": "hotkey",
+          "color": "#1E293B",
+          "enabled": false,
+          "label": "Key 1",
+          "sub": "",
+          "toggleable": false,
+          "value": ""
+        },
+        {
+          "actionType": "hotkey",
+          "color": "#1E293B",
+          "enabled": false,
+          "label": "Key 2",
+          "sub": "",
+          "toggleable": false,
+          "value": ""
+        },
+        {
+          "actionType": "hotkey",
+          "color": "#1E293B",
+          "enabled": false,
+          "label": "Key 3",
+          "sub": "",
+          "toggleable": false,
+          "value": ""
+        },
+        {
+          "actionType": "hotkey",
+          "color": "#1E293B",
+          "enabled": false,
+          "label": "Key 4",
+          "sub": "",
+          "toggleable": false,
+          "value": ""
+        },
+        {
+          "actionType": "hotkey",
+          "color": "#1E293B",
+          "enabled": false,
+          "label": "Key 5",
+          "sub": "",
+          "toggleable": false,
+          "value": ""
+        },
+        {
+          "actionType": "hotkey",
+          "color": "#1E293B",
+          "enabled": false,
+          "label": "Key 6",
+          "sub": "",
+          "toggleable": false,
+          "value": ""
+        }
+      ],
+      "color": "#334155",
+      "enabled": false,
+      "icon": "+",
+      "launchCmd": "",
+      "name": "Slot 6"
+    }
+  ],
+  "baud": 115200,
+  "home": {
+    "idleSec": 30,
+    "rotation": 1,
+    "theme": 0,
+    "title": "ANGY BIRDS",
+    "touchFlip": 0,
+    "widgets": {
+      "cat": true,
+      "cpu": true,
+      "drive": true,
+      "gpu": true,
+      "net": true,
+      "ram": true,
+      "time": true
+    }
+  },
+  "port": "COM4"
+}

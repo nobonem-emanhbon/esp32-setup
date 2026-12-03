@@ -1,0 +1,6 @@
+pyserial
+psutil
+flask
+pillow
+pycaw
+comtypes
