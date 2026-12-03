@@ -25,23 +25,62 @@
     position: fixed; inset: 0; z-index: 0; display: none; overflow: hidden; pointer-events: none;
     background-size: cover; background-position: center; background-repeat: no-repeat;
   }
+  #weBgLayer video { width: 100%; height: 100%; object-fit: cover; }
   #weBgOverlay {
     position: fixed; inset: 0; z-index: 1; display: none; pointer-events: none;
-    background: rgba(7, 11, 22, 0.35);
+    background: rgba(7, 11, 22, 0.45);
   }
   body.we-active { background: transparent; }
   body.we-active #weBgLayer, body.we-active #weBgOverlay { display: block; }
   main { position: relative; z-index: 2; }
   body.we-active header {
-    background: rgba(11, 17, 32, 0.84);
-    border-bottom-color: rgba(148, 163, 184, 0.25);
+    background: rgba(15, 23, 42, 0.72); backdrop-filter: blur(10px);
+    border-bottom-color: rgba(148, 163, 184, 0.28);
   }
   body.we-active .card {
-    background: rgba(13, 20, 36, 0.82);
-    border-color: rgba(148, 163, 184, 0.25);
+    background: rgba(15, 23, 42, 0.72); backdrop-filter: blur(10px);
+    border-color: rgba(148, 163, 184, 0.28);
   }
   body.we-active .switch-row, body.we-active .btn-editor, body.we-active .toggle-card {
-    background: rgba(20, 30, 52, 0.82);
+    background: rgba(24, 35, 58, 0.72);
+  }
+
+  /* Startup Warning & User Guide Modal */
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 100; background: rgba(2, 6, 23, 0.78);
+    display: flex; align-items: center; justify-content: center; padding: 16px;
+  }
+  .modal-backdrop.hidden { display: none; }
+  .modal-box {
+    width: 100%; max-width: 680px; max-height: 88vh; overflow-y: auto;
+    background: #131c31; border: 1px solid #38bdf8; border-radius: 16px;
+    padding: 22px 24px; box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+  }
+  .modal-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    border-bottom: 1px solid var(--border); padding-bottom: 12px; margin-bottom: 14px;
+  }
+  .modal-head h2 { margin: 0; font-size: 18px; color: #fff; }
+  .warn-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+  .warn-item {
+    background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.38);
+    border-radius: 10px; padding: 9px 12px; font-size: 13px; color: #fef3c7; line-height: 1.45;
+  }
+  .guide-box {
+    background: rgba(15, 23, 42, 0.75); border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px 14px; font-size: 12.5px; color: #cbd5e1; line-height: 1.6;
+  }
+  .guide-box h3 { margin: 8px 0 4px; font-size: 13.5px; color: #38bdf8; }
+  .guide-box h3:first-child { margin-top: 0; }
+  .guide-box ol { margin: 4px 0 8px 18px; padding: 0; }
+  .modal-foot {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border);
+  }
+  .tag-warn {
+    display: inline-block; font-size: 10px; font-weight: 700; padding: 2px 6px;
+    border-radius: 5px; background: rgba(245, 158, 11, 0.2); color: #fbbf24;
+    border: 1px solid rgba(245, 158, 11, 0.45); margin-left: 4px; vertical-align: middle;
   }
 
   header {
@@ -269,6 +308,7 @@
     <button id="btnConnect" class="btn-ok" onclick="toggleConnect()">Kết nối ESP32</button>
     <button id="btnSaveSync" class="btn-primary" onclick="saveAndSync()">💾 Lưu &amp; Đồng bộ ESP32</button>
     <a id="btnGithub" class="btn-github" href="https://github.com/nobonem-emanhbon/esp32-setup" target="_blank" rel="noopener">⬇️ Tải phần mềm (GitHub)</a>
+    <button id="btnGuide" class="btn-ghost" onclick="openWelcomeModal()">❓ Hướng dẫn</button>
     <button id="btnLang" class="btn-lang" onclick="toggleLang()">🇻🇳 VI</button>
     <button id="btnQuit" class="btn-ghost" onclick="quitApp()">⏻ Tắt ngầm</button>
   </div>
@@ -438,6 +478,32 @@
 
 <div id="toast" class="toast">Saved!</div>
 
+<!-- STARTUP NOTICE & USER GUIDE MODAL -->
+<div id="welcomeModal" class="modal-backdrop">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h2 id="mTitle">⚠️ Lưu ý &amp; Hướng dẫn — Ảngy Birds Studio</h2>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button id="mLangBtn" class="btn-lang" onclick="toggleLang()">🇻🇳 VI</button>
+        <button class="btn-ghost" style="padding:6px 10px;" onclick="closeWelcomeModal()">✕</button>
+      </div>
+    </div>
+    <div class="warn-list">
+      <div class="warn-item" id="mWarn1"></div>
+      <div class="warn-item" id="mWarn2"></div>
+      <div class="warn-item" id="mWarn3"></div>
+    </div>
+    <div class="guide-box" id="mGuide"></div>
+    <div class="modal-foot">
+      <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);cursor:pointer;">
+        <input id="chkNoPopup" type="checkbox" style="width:16px;height:16px;accent-color:var(--accent);" />
+        <span id="mNoAgain">Không tự hiện lại lần sau</span>
+      </label>
+      <button id="mCloseBtn" class="btn-primary" onclick="closeWelcomeModal()">✅ Đã hiểu, bắt đầu dùng</button>
+    </div>
+  </div>
+</div>
+
 <script>
 const I18N = {
   vi: {
@@ -449,6 +515,7 @@ const I18N = {
     disconnectBtn: "Ngắt kết nối",
     saveSync: "💾 Lưu & Đồng bộ ESP32",
     github: "⬇️ Tải phần mềm (GitHub)",
+    guideBtn: "❓ Hướng dẫn",
     quit: "⏻ Tắt ngầm",
     previewTitle: '📺 Xem trước màn hình 2.8" (320×240)',
     calBtn: "🎯 Cân cảm ứng",
@@ -456,9 +523,33 @@ const I18N = {
     pt0: "🏠 Home Monitor",
     pt1: "📱 6 Ứng dụng",
     pt2: "⚡ 6 Phím tắt",
-    weTitle: "🌌 Đồng bộ nền Wallpaper Engine",
-    weSub: "Lấy hình nền động Monitor 0 làm nền cho Web App",
+    weTitle: '🌌 Đồng bộ Wallpaper Engine <span class="tag-warn">only for strong computers</span>',
+    weSub: "Lấy hình nền động Monitor 0 làm nền Web App (chỉ khuyên dùng cho máy mạnh)",
     weActive: (t) => `Đang đồng bộ: ${t}`,
+    mTitle: "⚠️ Lưu ý & Hướng dẫn — Ảngy Birds Studio",
+    mWarn1: "<b>1. Chạy ngầm &amp; Giao diện Web:</b> App vẫn chạy ngầm trên Windows — trang trình duyệt này chỉ là giao diện điều khiển. Đóng tab trình duyệt <b>không</b> tắt app; muốn tắt hẳn hãy bấm nút <b>⏻ Tắt ngầm</b> ở góc trên phải.",
+    mWarn2: "<b>2. Phiên bản thử nghiệm (Beta):</b> Ứng dụng vẫn đang trong quá trình phát triển và thử nghiệm, một số tính năng có thể được tinh chỉnh thêm.",
+    mWarn3: "<b>3. Sync with Wallpaper Engine (only for strong computers):</b> Tính năng đồng bộ hình nền động với Wallpaper Engine hiện <b>chưa tối ưu hoàn toàn</b> và có thể tốn thêm GPU/CPU — chỉ khuyến nghị bật trên máy cấu hình mạnh.",
+    mGuide: `
+      <h3>4A. Hướng dẫn setup ESP32 bằng file <code>.ino</code> (Arduino IDE)</h3>
+      <ol>
+        <li>Cài driver USB <b>CH340</b> và phần mềm <b>Arduino IDE 2.x</b>.</li>
+        <li>Trong Arduino IDE → <b>Boards Manager</b> cài gói <code>esp32</code> phiên bản <b>2.0.17</b> (tránh nâng bản 3.x/4.x).</li>
+        <li>Trong <b>Library Manager</b> cài 4 thư viện: <code>TFT_eSPI</code>, <code>XPT2046_Touchscreen</code>, <code>ArduinoJson</code>, <code>TJpg_Decoder</code>.</li>
+        <li>Copy file <code>firmware/TFT_eSPI_User_Setup.h</code> ghi đè vào <code>Documents/Arduino/libraries/TFT_eSPI/User_Setup.h</code>.</li>
+        <li>Mở <code>firmware/AngyBirds_Deck/AngyBirds_Deck.ino</code> → chọn Board <b>ESP32 Dev Module</b> + cổng <b>COM</b>.</li>
+        <li>Nếu Web App đang chạy, bấm <b>Ngắt kết nối</b> trước → <b>nhấn giữ nút BOOT</b> ở mặt sau ESP32 → bấm <b>Upload</b> → chạy <code>Writing...</code> thì thả <code>BOOT</code> → nạp xong 100% bấm nhả <b>RESET</b> 1 cái.</li>
+      </ol>
+      <h3>4B. Hướng dẫn sử dụng Web App</h3>
+      <ol>
+        <li>Chạy <code>AngyBirds_Studio.exe</code> (tự dò cổng COM và mở <code>http://127.0.0.1:5050</code>).</li>
+        <li><b>Tab Ứng dụng &amp; Phím tắt (6×6):</b> Chọn ứng dụng (Discord, Brave, VS Code hoặc bật 3 ô trống), chỉnh tên/màu/phím tắt và tên <code>.exe</code> đích rồi bấm <b>💾 Lưu &amp; Đồng bộ ESP32</b>.</li>
+        <li><b>Tab Màn hình chính (Home 30s):</b> Đổi 4 Theme màu (tự cập nhật tức thì), chỉnh số giây tự về màn hình thông số PC, bật/tắt CPU/GPU/RAM/Drive/Network/Time và bấm <b>📁 Thêm Icon</b> (tự Auto-Crop &amp; Auto-Downscale).</li>
+        <li><b>Cân cảm ứng:</b> Nếu chạm bị lệch, bấm <b>🎯 Cân cảm ứng</b> → chạm 2 dấu <code>+</code> trên màn hình ESP32 (lưu vĩnh viễn vào Flash).</li>
+      </ol>
+    `,
+    mNoAgain: "Không tự hiện lại thông báo này lần sau",
+    mCloseBtn: "✅ Đã hiểu, bắt đầu sử dụng",
     startupTitle: "🚀 Tự chạy ngầm cùng Windows",
     startupSub: "Ẩn cửa sổ đen, tự kết nối lại khi cắm ESP32 (<0.3% CPU)",
     micNone: "🎤 Mic PC: Không tìm thấy micro!",
@@ -539,6 +630,7 @@ const I18N = {
     disconnectBtn: "Disconnect",
     saveSync: "💾 Save & Sync ESP32",
     github: "⬇️ Download App (GitHub)",
+    guideBtn: "❓ Guide",
     quit: "⏻ Quit Tray",
     previewTitle: '📺 2.8" Screen Preview (320×240)',
     calBtn: "🎯 Calibrate",
@@ -546,9 +638,33 @@ const I18N = {
     pt0: "🏠 Home Monitor",
     pt1: "📱 6 Apps",
     pt2: "⚡ 6 Shortcuts",
-    weTitle: "🌌 Sync Wallpaper Engine Background",
-    weSub: "Use active Monitor 0 Wallpaper Engine scene as Web App background",
+    weTitle: '🌌 Sync Wallpaper Engine <span class="tag-warn">only for strong computers</span>',
+    weSub: "Live Monitor 0 Wallpaper Engine background (only for strong computers)",
     weActive: (t) => `Synced: ${t}`,
+    mTitle: "⚠️ Notice & User Guide — Ảngy Birds Studio",
+    mWarn1: "<b>1. Background App &amp; Web UI:</b> The app runs silently in the background on Windows — this browser tab is only the control UI. Closing this tab does <b>not</b> exit the app; click <b>⏻ Quit Tray</b> in the top-right to stop it completely.",
+    mWarn2: "<b>2. Experimental / Beta Status:</b> This application is still under active testing and development.",
+    mWarn3: "<b>3. Sync with Wallpaper Engine (only for strong computers):</b> Live Wallpaper Engine background sync is <b>not yet fully optimized</b> and may increase GPU/CPU usage — recommended for strong PCs only.",
+    mGuide: `
+      <h3>4A. ESP32 Firmware Setup via <code>.ino</code> (Arduino IDE)</h3>
+      <ol>
+        <li>Install the <b>CH340</b> USB-Serial driver and <b>Arduino IDE 2.x</b>.</li>
+        <li>In Arduino IDE → <b>Boards Manager</b>, install <code>esp32</code> version <b>2.0.17</b> (do not upgrade to 3.x/4.x).</li>
+        <li>In <b>Library Manager</b>, install: <code>TFT_eSPI</code>, <code>XPT2046_Touchscreen</code>, <code>ArduinoJson</code>, <code>TJpg_Decoder</code>.</li>
+        <li>Copy <code>firmware/TFT_eSPI_User_Setup.h</code> over <code>Documents/Arduino/libraries/TFT_eSPI/User_Setup.h</code>.</li>
+        <li>Open <code>firmware/AngyBirds_Deck/AngyBirds_Deck.ino</code> → select Board <b>ESP32 Dev Module</b> and your <b>COM</b> port.</li>
+        <li>Click <b>Disconnect</b> in the Web App first → <b>hold BOOT</b> on the back of the ESP32 → click <b>Upload</b> → release <code>BOOT</code> once <code>Writing...</code> appears → press <b>RESET</b> after 100%.</li>
+      </ol>
+      <h3>4B. How to Use the Web App</h3>
+      <ol>
+        <li>Run <code>AngyBirds_Studio.exe</code> (auto-detects COM port and opens <code>http://127.0.0.1:5050</code>).</li>
+        <li><b>Apps &amp; Shortcuts (6×6):</b> Pick any app (Discord, Brave, VS Code, or 3 empty slots), edit labels/colors/hotkeys and target <code>.exe</code>, then click <b>💾 Save &amp; Sync ESP32</b>.</li>
+        <li><b>Home Monitor (30s Idle):</b> Switch between 4 instant-sync color themes, adjust idle timeout, toggle CPU/GPU/RAM/Drive/Network/Time, and click <b>📁 Add Icon</b> (auto-crops &amp; auto-downscales).</li>
+        <li><b>Touch Calibration:</b> Click <b>🎯 Calibrate</b> and tap the 2 crosshairs on the ESP32 screen to save permanently to Flash.</li>
+      </ol>
+    `,
+    mNoAgain: "Don't show this popup automatically next time",
+    mCloseBtn: "✅ Got it, let's go",
     startupTitle: "🚀 Auto-Start with Windows",
     startupSub: "Silent background mode, auto-reconnect ESP32 (<0.3% CPU)",
     micNone: "🎤 PC Mic: No microphone detected!",
@@ -641,9 +757,11 @@ function applyLang() {
   const setHtml = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
 
   set("btnLang", T("langBtn"));
+  set("mLangBtn", T("langBtn"));
   set("subTitle", T("subTitle"));
   set("btnSaveSync", T("saveSync"));
   set("btnGithub", T("github"));
+  set("btnGuide", T("guideBtn"));
   set("btnQuit", T("quit"));
   set("lblPreviewTitle", T("previewTitle"));
   set("btnCal", T("calBtn"));
@@ -651,8 +769,15 @@ function applyLang() {
   set("pt0", T("pt0"));
   set("pt1", T("pt1"));
   set("pt2", T("pt2"));
-  set("lblWeTitle", T("weTitle"));
+  setHtml("lblWeTitle", T("weTitle"));
   if (!cfg || !cfg.home.syncBg) set("lblWeSub", T("weSub"));
+  set("mTitle", T("mTitle"));
+  setHtml("mWarn1", T("mWarn1"));
+  setHtml("mWarn2", T("mWarn2"));
+  setHtml("mWarn3", T("mWarn3"));
+  setHtml("mGuide", T("mGuide"));
+  set("mNoAgain", T("mNoAgain"));
+  set("mCloseBtn", T("mCloseBtn"));
   set("lblStartupTitle", T("startupTitle"));
   set("lblStartupSub", T("startupSub"));
   set("btnUnmuteMic", T("unmuteBtn"));
@@ -745,8 +870,23 @@ function applyWallpaperEngineBg(enabled, meta, ver) {
   if (meta && meta.title) sub.textContent = T("weActive", meta.title);
 }
 
+function openWelcomeModal() {
+  document.getElementById("welcomeModal").classList.remove("hidden");
+}
+function closeWelcomeModal() {
+  if (document.getElementById("chkNoPopup").checked) {
+    localStorage.setItem("angy_hide_welcome", "1");
+  }
+  document.getElementById("welcomeModal").classList.add("hidden");
+}
+
 async function init() {
   applyLang();
+  if (localStorage.getItem("angy_hide_welcome") === "1") {
+    document.getElementById("welcomeModal").classList.add("hidden");
+  } else {
+    openWelcomeModal();
+  }
   cfg = await api("/api/config");
   await refreshPorts();
   const st = await api("/api/status");

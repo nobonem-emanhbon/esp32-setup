@@ -26,25 +26,32 @@
   }
   .btn:hover { filter: brightness(1.15); border-color: var(--accent); }
   .btn-primary { background: linear-gradient(135deg, #0284c7, #2563eb); border-color: #38bdf8; }
-  .hero { max-width: 960px; margin: 40px auto 30px; text-align: center; padding: 0 24px; }
+  .hero { max-width: 960px; margin: 36px auto 26px; text-align: center; padding: 0 24px; }
   .badge {
     display: inline-block; padding: 6px 14px; border-radius: 999px; font-size: 12px; font-weight: 700;
-    background: rgba(56,189,248,0.14); border: 1px solid rgba(56,189,248,0.4); color: var(--accent); margin-bottom: 16px;
+    background: rgba(56,189,248,0.14); border: 1px solid rgba(56,189,248,0.4); color: var(--accent); margin-bottom: 14px;
   }
-  h1 { margin: 0 0 12px; font-size: clamp(32px, 5vw, 52px); letter-spacing: -0.5px; }
-  .tagline { font-size: 20px; color: var(--accent); font-style: italic; margin: 0 0 18px; }
-  .desc { color: var(--muted); font-size: 16px; max-width: 720px; margin: 0 auto 28px; line-height: 1.6; }
+  h1 { margin: 0 0 10px; font-size: clamp(32px, 5vw, 52px); letter-spacing: -0.5px; }
+  .tagline { font-size: 20px; color: var(--accent); font-style: italic; margin: 0 0 16px; }
+  .desc { color: var(--muted); font-size: 16px; max-width: 740px; margin: 0 auto 26px; line-height: 1.6; }
   .cta { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
-  .grid {
-    max-width: 1060px; margin: 36px auto; padding: 0 24px;
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px;
-  }
+  .wrap { max-width: 1060px; margin: 28px auto; padding: 0 24px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
   .card {
     background: rgba(19, 28, 49, 0.85); border: 1px solid var(--border);
     border-radius: 14px; padding: 20px;
   }
   .card h3 { margin: 0 0 8px; font-size: 16px; color: #fff; }
-  .card p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.55; }
+  .card p, .card li { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.6; }
+  .warn-card {
+    background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.42);
+    border-radius: 14px; padding: 18px 22px; margin-bottom: 18px;
+  }
+  .warn-card h2 { margin: 0 0 10px; font-size: 17px; color: #fbbf24; }
+  .warn-card ul { margin: 0; padding-left: 20px; color: #fef3c7; font-size: 14px; line-height: 1.65; }
+  .guide-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-top: 16px; }
+  .card ol { margin: 6px 0 0 18px; padding: 0; }
+  code { background: rgba(15,23,42,0.9); padding: 2px 6px; border-radius: 5px; color: #7dd3fc; font-size: 12.5px; }
   footer { text-align: center; color: var(--muted); font-size: 13px; padding: 36px 20px; }
   footer a { color: var(--accent); text-decoration: none; }
 </style>
@@ -59,39 +66,43 @@
 </nav>
 
 <section class="hero">
-  <div class="badge" id="badge">OPEN-SOURCE ESP32 STREAM DECK &amp; SYSTEM MONITOR</div>
+  <div class="badge">OPEN-SOURCE ESP32 STREAM DECK &amp; SYSTEM MONITOR (BETA)</div>
   <h1>Ảngy Birds Studio</h1>
   <p class="tagline">"Pro-level shortcuts, student-level budget."</p>
-  <p class="desc" id="desc">
-    Biến màn hình ESP32 2.8" cảm ứng thành Stream Deck 6×6 phím tắt thông minh cho Discord, Brave, VS Code và Màn hình theo dõi CPU/GPU/RAM trực tiếp — kèm Web App chạy ngầm siêu nhẹ không cần cài Python.
-  </p>
+  <p class="desc" id="desc"></p>
   <div class="cta">
-    <a class="btn btn-primary" id="dlBtn" href="https://github.com/nobonem-emanhbon/esp32-setup/raw/main/AngyBirds_Studio.exe">⬇️ Tải AngyBirds_Studio.exe (Windows)</a>
-    <a class="btn" id="srcBtn" href="https://github.com/nobonem-emanhbon/esp32-setup" target="_blank">📂 Xem Source Code &amp; Firmware</a>
+    <a class="btn btn-primary" id="dlBtn" href="https://github.com/nobonem-emanhbon/esp32-setup/raw/main/AngyBirds_Studio.exe"></a>
+    <a class="btn" id="srcBtn" href="https://github.com/nobonem-emanhbon/esp32-setup" target="_blank"></a>
   </div>
 </section>
 
-<section class="grid">
-  <div class="card">
-    <h3 id="f1t">🎮 6 Ứng dụng × 6 Phím tắt</h3>
-    <p id="f1d">Sẵn cấu hình Discord, Brave, VS Code và 3 ô tùy biến. Khóa gửi phím riêng vào đúng app đích bằng Win32 SendInput.</p>
+<div class="wrap">
+  <div class="warn-card">
+    <h2 id="warnTitle"></h2>
+    <ul id="warnList"></ul>
   </div>
-  <div class="card">
-    <h3 id="f2t">🖥️ Màn hình chính System Monitor (30s)</h3>
-    <p id="f2d">Tự động hiển thị CPU, GPU NVIDIA, RAM, Drive C:, tốc độ mạng, đồng hồ và ô Icon tùy chỉnh sau 30 giây không chạm.</p>
+
+  <div class="grid">
+    <div class="card"><h3 id="f1t"></h3><p id="f1d"></p></div>
+    <div class="card"><h3 id="f2t"></h3><p id="f2d"></p></div>
+    <div class="card"><h3 id="f3t"></h3><p id="f3d"></p></div>
+    <div class="card"><h3 id="f4t"></h3><p id="f4d"></p></div>
   </div>
-  <div class="card">
-    <h3 id="f3t">🌌 Đồng bộ nền Wallpaper Engine</h3>
-    <p id="f3d">Tự đọc hình nền động Monitor 0 của Wallpaper Engine làm nền kính mờ cho Web App Studio, kèm 4 Theme cho ESP32.</p>
+
+  <div class="guide-grid">
+    <div class="card">
+      <h3 id="g1t"></h3>
+      <ol id="g1list"></ol>
+    </div>
+    <div class="card">
+      <h3 id="g2t"></h3>
+      <ol id="g2list"></ol>
+    </div>
   </div>
-  <div class="card">
-    <h3 id="f4t">🚀 Chạy ngầm siêu nhẹ &amp; Cắm là chạy</h3>
-    <p id="f4d">1 file .exe duy nhất không cần Python, ẩn terminal hoàn toàn (&lt;0.3% CPU), tự dò cổng COM CH340 và tự chạy cùng Windows.</p>
-  </div>
-</section>
+</div>
 
 <footer>
-  <span id="foot">Phát triển cho dự án Ảngy Birds ESP32 • Mã nguồn mở trên</span>
+  <span id="foot"></span>
   <a href="https://github.com/nobonem-emanhbon/esp32-setup" target="_blank">GitHub</a>
 </footer>
 
@@ -99,43 +110,93 @@
 const TXT = {
   vi: {
     langBtn: "🇻🇳 VI / EN",
-    desc: 'Biến màn hình ESP32 2.8" cảm ứng thành Stream Deck 6×6 phím tắt thông minh cho Discord, Brave, VS Code và Màn hình theo dõi CPU/GPU/RAM trực tiếp — kèm Web App chạy ngầm siêu nhẹ không cần cài Python.',
+    desc: 'Biến màn hình ESP32 2.8" cảm ứng thành Stream Deck 6×6 phím tắt thông minh cho Discord, Brave, VS Code và Màn hình theo dõi CPU/GPU/RAM trực tiếp — kèm Web App chạy ngầm không cần cài Python.',
     dlBtn: "⬇️ Tải AngyBirds_Studio.exe (Windows)",
-    srcBtn: "📂 Xem Source Code & Firmware",
+    srcBtn: "📂 Xem Source Code & Firmware (.ino)",
+    warnTitle: "⚠️ Lưu ý quan trọng trước khi sử dụng",
+    warnList: `
+      <li><b>1. App vẫn chạy ngầm, đây chỉ là giao diện Web:</b> Đóng tab trình duyệt không tắt app; bấm nút <code>⏻ Tắt ngầm</code> trên Web App nếu muốn dừng hẳn.</li>
+      <li><b>2. Đang trong quá trình thử nghiệm (Beta):</b> Ứng dụng đang tiếp tục được phát triển và nâng cấp.</li>
+      <li><b>3. Sync with Wallpaper Engine chưa tối ưu (only for strong computers):</b> Đồng bộ nền động với Wallpaper Engine có thể tốn thêm GPU/CPU — chỉ khuyến nghị trên máy mạnh.</li>
+    `,
     f1t: "🎮 6 Ứng dụng × 6 Phím tắt",
-    f1d: "Sẵn cấu hình Discord, Brave, VS Code và 3 ô tùy biến. Khóa gửi phím riêng vào đúng app đích bằng Win32 SendInput.",
+    f1d: "Sẵn Discord, Brave, VS Code và 3 ô tùy biến. Khóa gửi phím riêng vào đúng cửa sổ .exe đích bằng Win32 SendInput.",
     f2t: "🖥️ Màn hình chính System Monitor (30s)",
-    f2d: "Tự động hiển thị CPU, GPU NVIDIA, RAM, Drive C:, tốc độ mạng, đồng hồ và ô Icon tùy chỉnh sau 30 giây không chạm.",
-    f3t: "🌌 Đồng bộ nền Wallpaper Engine",
-    f3d: "Tự đọc hình nền động Monitor 0 của Wallpaper Engine làm nền kính mờ cho Web App Studio, kèm 4 Theme cho ESP32.",
-    f4t: "🚀 Chạy ngầm siêu nhẹ & Cắm là chạy",
-    f4d: "1 file .exe duy nhất không cần Python, ẩn terminal hoàn toàn (<0.3% CPU), tự dò cổng COM CH340 và tự chạy cùng Windows.",
-    foot: "Phát triển cho dự án Ảngy Birds ESP32 • Mã nguồn mở trên"
+    f2d: "Hiển thị CPU, GPU NVIDIA, RAM, Drive C:, Mạng, Đồng hồ và Icon tùy chỉnh (tự Auto-Crop & Auto-Downscale).",
+    f3t: "🌌 Đồng bộ Wallpaper Engine (only for strong computers)",
+    f3d: "Đồng bộ hình nền động Monitor 0 của Wallpaper Engine làm nền kính mờ cho Web App Studio.",
+    f4t: "🚀 Chạy ngầm & Cắm là chạy",
+    f4d: "1 file .exe duy nhất, ẩn cửa sổ đen, tự dò cổng COM CH340, tự chạy cùng Windows và song ngữ Việt/Anh.",
+    g1t: "🔧 Hướng dẫn Setup ESP32 bằng file .ino (Arduino IDE)",
+    g1list: `
+      <li>Cài driver USB <b>CH340</b> và <b>Arduino IDE 2.x</b>.</li>
+      <li>Trong <b>Boards Manager</b>, cài gói <code>esp32</code> phiên bản <b>2.0.17</b>.</li>
+      <li>Trong <b>Library Manager</b>, cài 4 thư viện: <code>TFT_eSPI</code>, <code>XPT2046_Touchscreen</code>, <code>ArduinoJson</code>, <code>TJpg_Decoder</code>.</li>
+      <li>Copy <code>firmware/TFT_eSPI_User_Setup.h</code> ghi đè vào <code>Documents/Arduino/libraries/TFT_eSPI/User_Setup.h</code>.</li>
+      <li>Mở <code>firmware/AngyBirds_Deck/AngyBirds_Deck.ino</code> → chọn Board <b>ESP32 Dev Module</b> và cổng <b>COM</b>.</li>
+      <li>Giữ nút <b>BOOT</b> mặt sau ESP32 → bấm <b>Upload</b> → thấy <code>Writing...</code> thì thả → nạp xong 100% bấm nhả <b>RESET</b>.</li>
+    `,
+    g2t: "🖥️ Hướng dẫn sử dụng Web App Studio",
+    g2list: `
+      <li>Tải và nhấp đúp <code>AngyBirds_Studio.exe</code> — tự dò cổng COM và mở <code>http://127.0.0.1:5050</code>.</li>
+      <li>Đổi ngôn ngữ Việt / Anh trực tiếp bằng nút <b>🇻🇳 VI / 🇬🇧 EN</b> trên thanh Navbar.</li>
+      <li><b>Tab Ứng dụng (6×6):</b> Tùy chỉnh tên, màu, phím tắt và app <code>.exe</code> đích → bấm <b>💾 Lưu &amp; Đồng bộ ESP32</b>.</li>
+      <li><b>Tab Màn hình chính:</b> Đổi 4 Theme màu tức thì, bật/tắt thông số PC và bấm <b>📁 Thêm Icon</b> (tự Auto-Crop &amp; Auto-Downscale xuống 82×66px).</li>
+      <li>Nếu cảm ứng lệch, bấm <b>🎯 Cân cảm ứng</b> và chạm 2 dấu <code>+</code> trên màn hình ESP32.</li>
+    `,
+    foot: "Dự án Ảngy Birds ESP32 • Mã nguồn mở trên "
   },
   en: {
     langBtn: "🇬🇧 EN / VI",
     desc: 'Turn an affordable 2.8" ESP32 touchscreen into a customizable 6×6 Stream Deck for Discord, Brave, VS Code and a real-time PC System Monitor — powered by a silent standalone Windows Studio app.',
     dlBtn: "⬇️ Download AngyBirds_Studio.exe (Windows)",
-    srcBtn: "📂 View Source Code & Firmware",
+    srcBtn: "📂 View Source Code & Firmware (.ino)",
+    warnTitle: "⚠️ Important Notices",
+    warnList: `
+      <li><b>1. Runs in the background — Web page is UI only:</b> Closing the browser tab does not stop the background app; click <code>⏻ Quit Tray</code> in the Web App to exit completely.</li>
+      <li><b>2. Experimental / Beta Release:</b> This software is still under active testing and development.</li>
+      <li><b>3. Sync with Wallpaper Engine is not fully optimized (only for strong computers):</b> Live Wallpaper Engine background sync may increase GPU/CPU load — recommended for strong PCs only.</li>
+    `,
     f1t: "🎮 6 Apps × 6 Custom Shortcuts",
-    f1d: "Pre-built decks for Discord, Brave, VS Code plus 3 customizable slots. App-locked Win32 SendInput execution.",
+    f1d: "Pre-configured for Discord, Brave, VS Code plus 3 empty slots. App-locked Win32 SendInput execution.",
     f2t: "🖥️ 30s Auto-Idle System Monitor",
-    f2d: "Displays live CPU, NVIDIA GPU, RAM, Drive C:, Network speeds, Clock/Date, and a custom user icon slot.",
-    f3t: "🌌 Wallpaper Engine Web App Sync",
-    f3d: "Automatically mirrors your active Monitor 0 Wallpaper Engine scene as a frosted-glass background in the Web App.",
+    f2d: "Live CPU, NVIDIA GPU, RAM, Drive C:, Network speeds, Clock/Date, and Custom Icon slot (Auto-Crop & Auto-Downscale).",
+    f3t: "🌌 Wallpaper Engine Sync (only for strong computers)",
+    f3d: "Mirrors your active Monitor 0 Wallpaper Engine scene as a frosted-glass background in the Web App.",
     f4t: "🚀 Silent & Plug-and-Play",
-    f4d: "Single standalone .exe (no Python required), zero console window (<0.3% CPU), auto-detects CH340 COM port, Windows auto-start.",
-    foot: "Built for the Ảngy Birds ESP32 Project • Open-Source on"
+    f4d: "Single standalone .exe (no Python needed), hidden console, auto-detects CH340 COM port, Windows Startup, VI/EN UI.",
+    g1t: "🔧 ESP32 Firmware Setup via .ino (Arduino IDE)",
+    g1list: `
+      <li>Install the <b>CH340</b> USB-Serial driver and <b>Arduino IDE 2.x</b>.</li>
+      <li>In <b>Boards Manager</b>, install <code>esp32</code> version <b>2.0.17</b>.</li>
+      <li>In <b>Library Manager</b>, install: <code>TFT_eSPI</code>, <code>XPT2046_Touchscreen</code>, <code>ArduinoJson</code>, <code>TJpg_Decoder</code>.</li>
+      <li>Copy <code>firmware/TFT_eSPI_User_Setup.h</code> over <code>Documents/Arduino/libraries/TFT_eSPI/User_Setup.h</code>.</li>
+      <li>Open <code>firmware/AngyBirds_Deck/AngyBirds_Deck.ino</code> → select Board <b>ESP32 Dev Module</b> and your <b>COM</b> port.</li>
+      <li>Hold <b>BOOT</b> on the back of the ESP32 → click <b>Upload</b> → release once <code>Writing...</code> starts → press <b>RESET</b> at 100%.</li>
+    `,
+    g2t: "🖥️ How to Use the Web App Studio",
+    g2list: `
+      <li>Download &amp; double-click <code>AngyBirds_Studio.exe</code> — auto-detects COM port and opens <code>http://127.0.0.1:5050</code>.</li>
+      <li>Switch Vietnamese / English anytime using the <b>🇻🇳 VI / 🇬🇧 EN</b> navbar toggle.</li>
+      <li><b>Apps &amp; Shortcuts (6×6):</b> Edit app names, colors, hotkeys, and target <code>.exe</code> → click <b>💾 Save &amp; Sync ESP32</b>.</li>
+      <li><b>Home Monitor:</b> Switch between 4 instant-sync color themes, toggle metrics, and click <b>📁 Add Icon</b> (Auto-Crop &amp; Auto-Downscale to 82×66px).</li>
+      <li>If touch feels offset, click <b>🎯 Calibrate</b> and tap the 2 crosshairs on the ESP32 screen.</li>
+    `,
+    foot: "Ảngy Birds ESP32 Project • Open-Source on "
   }
 };
 let cur = "vi";
-function toggleLang() {
-  cur = cur === "vi" ? "en" : "vi";
-  for (const [k, v] of Object.entries(TXT[cur])) {
-    const el = document.getElementById(k);
-    if (el) el.textContent = v;
+function apply() {
+  const t = TXT[cur];
+  for (const k of ["langBtn","desc","dlBtn","srcBtn","warnTitle","f1t","f1d","f2t","f2d","f3t","f3d","f4t","f4d","g1t","g2t","foot"]) {
+    document.getElementById(k).textContent = t[k];
   }
+  document.getElementById("warnList").innerHTML = t.warnList;
+  document.getElementById("g1list").innerHTML = t.g1list;
+  document.getElementById("g2list").innerHTML = t.g2list;
 }
+function toggleLang() { cur = cur === "vi" ? "en" : "vi"; apply(); }
+apply();
 </script>
 </body>
 </html>

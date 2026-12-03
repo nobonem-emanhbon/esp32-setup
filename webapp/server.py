@@ -1083,21 +1083,26 @@ def build_we_static_jpeg(path: str):
 
 @app.route("/api/we/media")
 def api_we_media():
-    with bg_state_lock:
-        cached = we_cache.get("bytes", b"")
-    if cached:
-        return Response(cached, mimetype="image/jpeg", headers={"Cache-Control": "public, max-age=60"})
-
     path, kind, title = detect_wallpaper_engine_main()
     if path and os.path.isfile(path):
-        jpg = build_we_static_jpeg(path)
-        if jpg:
-            with bg_state_lock:
-                we_cache.update({"path": path, "kind": "image", "title": title, "bytes": jpg})
-            return Response(jpg, mimetype="image/jpeg", headers={"Cache-Control": "public, max-age=60"})
+        ext = os.path.splitext(path)[1].lower()
+        # Stream animated GIFs & MP4/WebM videos natively; auto-downscale huge static images (>1920px)
+        if kind == "image" and ext in (".jpg", ".jpeg", ".png", ".webp", ".bmp") and HAS_PIL:
+            try:
+                with Image.open(path) as im:
+                    im = ImageOps.exif_transpose(im)
+                    if im.width > 1920 or im.height > 1080:
+                        im = ImageOps.fit(im.convert("RGB"), (1920, 1080), method=Image.Resampling.LANCZOS)
+                        out = io.BytesIO()
+                        im.save(out, format="JPEG", quality=82, optimize=True)
+                        return Response(out.getvalue(), mimetype="image/jpeg", headers={"Cache-Control": "no-store"})
+            except Exception:
+                pass
         mime, _ = mimetypes.guess_type(path)
-        resp = send_file(path, mimetype=mime or "image/jpeg")
-        resp.headers["Cache-Control"] = "public, max-age=60"
+        if not mime:
+            mime = "video/mp4" if kind == "video" else "image/jpeg"
+        resp = send_file(path, mimetype=mime)
+        resp.headers["Cache-Control"] = "no-store"
         return resp
     return ("Not found", 404)
 
@@ -1121,14 +1126,13 @@ def api_bg_toggle():
     if not path:
         return jsonify({"ok": False, "syncBg": False, "message": "Không tìm thấy Wallpaper Engine / hình nền PC"})
 
-    jpg = build_we_static_jpeg(path)
     with bg_state_lock:
-        we_cache.update({"path": path, "kind": "image", "title": title, "bytes": jpg})
+        we_cache.update({"path": path, "kind": kind, "title": title, "bytes": b""})
         last_we_key = f"{path}|{os.path.getmtime(path)}"
         bg_version = int(time.time())
 
-    add_log(f"🌌 Đã đồng bộ nền Web App (720p nhẹ 0% GPU) với Wallpaper Engine: {title}", "ok")
-    return jsonify({"ok": True, "syncBg": True, "bgVer": bg_version, "we": {"kind": "image", "title": title}})
+    add_log(f"🌌 Đã đồng bộ nền động Wallpaper Engine (only for strong computers): {title}", "ok")
+    return jsonify({"ok": True, "syncBg": True, "bgVer": bg_version, "we": {"kind": kind, "title": title}})
 
 def wallpaper_watch_loop():
     global last_we_cfg_mtime, last_we_key, bg_version
@@ -1141,7 +1145,6 @@ def wallpaper_watch_loop():
             enabled = bool(config.get("home", {}).get("syncBg", False))
         if not enabled:
             continue
-        # Ultra-cheap stat check: only parse Wallpaper Engine config when mtime actually changes!
         if cfg_path and os.path.isfile(cfg_path):
             mt = os.path.getmtime(cfg_path)
             if mt == last_we_cfg_mtime and last_we_key:
@@ -1152,10 +1155,9 @@ def wallpaper_watch_loop():
             continue
         key = f"{path}|{os.path.getmtime(path)}"
         if key != last_we_key:
-            jpg = build_we_static_jpeg(path)
             with bg_state_lock:
                 last_we_key = key
-                we_cache.update({"path": path, "kind": "image", "title": title, "bytes": jpg})
+                we_cache.update({"path": path, "kind": kind, "title": title, "bytes": b""})
                 bg_version = int(time.time())
             add_log(f"🌌 Wallpaper Engine đổi nền mới: {title}", "info")
 
@@ -1193,7 +1195,7 @@ def api_status():
         "mic": get_mic_status(),
         "syncBg": sync_bg,
         "bgVer": bg_version,
-        "we": {"kind": "image", "title": we_cache.get("title", "")},
+        "we": {"kind": we_cache.get("kind", "image"), "title": we_cache.get("title", "")},
         "hasIcon": os.path.isfile(ICON_CACHE_PATH),
         "iconVer": icon_version,
         "startup": get_startup_enabled(),

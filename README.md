@@ -9,45 +9,93 @@
 
 ---
 
-## 🇻🇳 Tiếng Việt — Giới thiệu & Hướng dẫn nhanh
+## ⚠️ Lưu ý quan trọng / Important Notices
 
-**Ảngy Birds** biến bo mạch **ESP32-2432S028R (CYD 2.8" 320×240 cảm ứng)** thành một chiếc **Stream Deck cảm ứng 6×6** kết hợp **Màn hình theo dõi phần cứng PC (System Monitor)** có phần mềm **Web App Studio** chạy ngầm siêu nhẹ trên Windows.
+### 🇻🇳 Tiếng Việt
+1. **App vẫn chạy ngầm, trang Web chỉ là giao diện điều khiển:** `AngyBirds_Studio.exe` chạy ngầm hoàn toàn trên Windows để truyền thông số CPU/GPU/RAM và gửi phím tắt sang ESP32. Đóng tab trình duyệt **không** tắt ứng dụng; để tắt hẳn tiến trình chạy ngầm, hãy bấm nút **`⏻ Tắt ngầm`** ở góc trên phải Web App.
+2. **Đang trong quá trình thử nghiệm (Beta / Experimental):** Ứng dụng đang tiếp tục được phát triển và hoàn thiện.
+3. **Sync with Wallpaper Engine chưa tối ưu *(only for strong computers)*:** Tính năng đồng bộ hình nền động từ Wallpaper Engine trên Web App có thể tiêu tốn thêm GPU/CPU — **chỉ khuyến nghị bật trên máy tính cấu hình mạnh**.
 
-### ✨ Tính năng chính
-- **6 Ứng dụng × 6 Phím tắt tùy biến hoàn toàn trên Web App:**
-  - Cài sẵn **Discord** (`Mic`, `Cam`, `Deafen`, `Read Ch`, `Read All`, `Next Unread`), **Brave** (`New Tab`, `Close`, `Reopen`, `Private`, `Mute`, `Hard Reload`), **VS Code** (`Terminal`, `Command Palette`, `Save`, `Format`, `Run/Debug`, `Comment`) và **3 ô trống** để người dùng tự thêm app bất kỳ.
-  - Khóa gửi phím tắt đúng vào cửa sổ ứng dụng đích (`Discord.exe`, `brave.exe`, `Code.exe`) bằng Win32 `SendInput` kèm mã quét phần cứng.
-- **Màn hình chính System Monitor (tự chuyển về sau 30 giây không chạm):**
-  - Hiển thị trực tiếp **CPU** (%, nhiệt độ, công suất), **GPU** (%, nhiệt độ, công suất qua `nvidia-smi`), **RAM** (Total / Used GB), **Drive C:**, **Network** (Upload / Download kB/s), **Đồng hồ & Ngày tháng**, và **ô Icon tùy chỉnh (PNG/JPG/WebP)** lưu trong SPIFFS.
-  - Đổi **4 Theme màu** (*Warm Cream, Cyber Dark, Midnight Neon, Matcha Mint*) và đồng bộ tức thì xuống ESP32.
-- **🌌 Đồng bộ nền Wallpaper Engine trên Web App:** Tự động đọc hình nền động `Monitor0` (Main Display) từ Wallpaper Engine làm nền kính mờ cho Web App Studio.
-- **🇻🇳 / 🇬🇧 Song ngữ trực tiếp trên thanh Navbar** + **🚀 Chạy ngầm ẩn terminal (`--noconsole`, <0.3% CPU)** + **tự động kết nối lại cổng COM** khi rút/cắm USB + **🎤 Kiểm tra Mic PC trực tiếp** + **🎯 Cân chỉnh cảm ứng 2 điểm**.
-
-### 🚀 Cách sử dụng nhanh (Không cần cài Python)
-1. Cài driver **CH340** (nếu máy chưa có) và cắm ESP32 vào cổng USB.
-2. Tải **[`AngyBirds_Studio.exe`](https://github.com/nobonem-emanhbon/esp32-setup/raw/main/AngyBirds_Studio.exe)** và nhấp đúp chạy.
-3. App tự chạy ngầm, tự dò cổng COM và mở trang cấu hình tại **`http://127.0.0.1:5050`**.
+### 🇬🇧 English
+1. **Runs in the background — the Web page is only the UI:** `AngyBirds_Studio.exe` runs silently in the Windows background to stream CPU/GPU/RAM telemetry and execute shortcuts. Closing the browser tab does **not** stop the app; click **`⏻ Quit Tray`** in the top-right corner of the Web App to exit completely.
+2. **Experimental / Beta Release:** This software is still under active testing and development.
+3. **Sync with Wallpaper Engine is not fully optimized *(only for strong computers)*:** Live Wallpaper Engine background syncing in the Web App can increase GPU/CPU usage — **recommended for strong computers only**.
 
 ---
 
-## 🇬🇧 English — Overview & Quick Start
+## 📖 Hướng dẫn sử dụng đầy đủ / Full User Guide
 
-**Ảngy Birds** turns an affordable **ESP32-2432S028R (2.8" 320×240 CYD Touchscreen)** into a customizable **6×6 Touch Stream Deck + Real-Time PC System Monitor**, paired with a lightweight, silent Windows companion **Web App Studio**.
+### Phần 1 / Part 1 — Setup ESP32 bằng file `.ino` (Arduino IDE)
 
-### ✨ Key Features
-- **Customizable 6 Apps × 6 Shortcuts Deck:**
-  - Pre-configured for **Discord** (`Mic`, `Cam`, `Deafen`, `Read Ch`, `Read All`, `Next Unread`), **Brave** (`New Tab`, `Close`, `Reopen`, `Private`, `Mute`, `Hard Reload`), **VS Code** (`Terminal`, `Command Palette`, `Save`, `Format`, `Run/Debug`, `Comment`), plus **3 empty slots** ready for your own apps.
-  - App-targeted Win32 `SendInput` shortcut execution (`Discord.exe`, `brave.exe`, `Code.exe`) with hardware scan codes so hotkeys never leak into unrelated windows.
-- **Auto-Idle PC System Monitor (default 30s):**
-  - Live **CPU**, **NVIDIA GPU** (`nvidia-smi`), **RAM**, **Drive C:**, **Network Up/Down**, **Clock/Date**, and a **Custom User Icon slot** (upload PNG/JPG/WebP straight to ESP32 SPIFFS).
-  - 4 instant-sync color themes (*Warm Cream, Cyber Dark, Midnight Neon, Matcha Mint*).
-- **🌌 Wallpaper Engine Web App Sync:** Reads active **Wallpaper Engine `Monitor0` (Main Display)** media (animated GIF / video / image) for a glassmorphic Web App background.
-- **🇻🇳 / 🇬🇧 Bilingual UI Toggle**, **silent background daemon (`--noconsole`, <0.3% CPU)**, **auto-reconnect USB COM**, **Windows Startup toggle**, **live PC Microphone monitor**, and **2-point on-screen Touch Calibration**.
+#### 🇻🇳 Tiếng Việt
+1. Cài driver USB-to-Serial **CH340** và phần mềm **Arduino IDE 2.x**.
+2. Mở Arduino IDE → **File → Preferences** → dán URL gói ESP32 vào *Additional boards manager URLs*:
+   ```text
+   https://espressif.github.io/arduino-esp32/package_esp32_index.json
+   ```
+3. Mở **Boards Manager** → tìm `esp32` → cài gói **`esp32` by Espressif Systems phiên bản `2.0.17`** *(không nâng lên 3.x/4.x để tránh xung đột thư viện)*.
+4. Mở **Library Manager** và cài 4 thư viện:
+   - `TFT_eSPI` (Bodmer)
+   - `XPT2046_Touchscreen` (Paul Stoffregen)
+   - `ArduinoJson`
+   - `TJpg_Decoder` (Bodmer)
+5. Copy file [`firmware/TFT_eSPI_User_Setup.h`](firmware/TFT_eSPI_User_Setup.h) ghi đè vào `Documents/Arduino/libraries/TFT_eSPI/User_Setup.h`.
+6. Mở [`firmware/AngyBirds_Deck/AngyBirds_Deck.ino`](firmware/AngyBirds_Deck/AngyBirds_Deck.ino) → chọn **Board: `ESP32 Dev Module`** và cổng **`COM`** tương ứng.
+7. *(Nếu Web App đang chạy, nhớ bấm **`Ngắt kết nối`** trước để giải phóng cổng COM).*
+8. **Nhấn giữ nút `BOOT`** ở mặt sau mạch ESP32 → bấm **Upload (`→`)** → thấy dòng `Writing at 0x00010000...` thì thả `BOOT` → nạp xong 100% bấm nhả nút **`RESET`** 1 cái.
 
-### 🚀 Quick Start (Windows — Zero Python Setup)
-1. Install the **CH340** USB-Serial driver (if not already installed) and plug in your ESP32.
-2. Download and double-click **[`AngyBirds_Studio.exe`](https://github.com/nobonem-emanhbon/esp32-setup/raw/main/AngyBirds_Studio.exe)**.
-3. It runs silently in the background, auto-detects the COM port, and opens **`http://127.0.0.1:5050`**.
+#### 🇬🇧 English
+1. Install the **CH340** USB-Serial driver and **Arduino IDE 2.x**.
+2. In Arduino IDE → **File → Preferences**, add this URL to *Additional boards manager URLs*:
+   ```text
+   https://espressif.github.io/arduino-esp32/package_esp32_index.json
+   ```
+3. Open **Boards Manager** → install **`esp32` by Espressif Systems version `2.0.17`** *(avoid upgrading to 3.x/4.x)*.
+4. Open **Library Manager** and install:
+   - `TFT_eSPI` (Bodmer)
+   - `XPT2046_Touchscreen` (Paul Stoffregen)
+   - `ArduinoJson`
+   - `TJpg_Decoder` (Bodmer)
+5. Copy [`firmware/TFT_eSPI_User_Setup.h`](firmware/TFT_eSPI_User_Setup.h) over `Documents/Arduino/libraries/TFT_eSPI/User_Setup.h`.
+6. Open [`firmware/AngyBirds_Deck/AngyBirds_Deck.ino`](firmware/AngyBirds_Deck/AngyBirds_Deck.ino) → select **Board: `ESP32 Dev Module`** and your **`COM`** port.
+7. *(If the Web App is running, click **`Disconnect`** first to free the COM port).*
+8. **Hold the `BOOT` button** on the back of the ESP32 → click **Upload (`→`)** → release `BOOT` when `Writing at 0x00010000...` appears → press **`RESET`** once upload finishes at 100%.
+
+---
+
+### Phần 2 / Part 2 — Cách sử dụng Web App Studio (`AngyBirds_Studio.exe`)
+
+#### 🇻🇳 Tiếng Việt
+1. Tải và nhấp đúp **[`AngyBirds_Studio.exe`](https://github.com/nobonem-emanhbon/esp32-setup/raw/main/AngyBirds_Studio.exe)** *(không cần cài Python)*. App tự chạy ngầm, tự dò cổng COM CH340 và mở **`http://127.0.0.1:5050`**.
+2. **Chuyển ngôn ngữ (`🇻🇳 VI` / `🇬🇧 EN`):** Bấm nút trên thanh Navbar để đổi toàn bộ giao diện Việt ↔ Anh.
+3. **Tab Ứng dụng & Phím tắt (6×6):**
+   - Chọn 1 trong 6 ô ứng dụng (**Discord**, **Brave**, **VS Code** và **3 ô trống**).
+   - Chỉnh tên, màu, ký tự icon, tên tiến trình `.exe` đích (chỉ gửi phím vào đúng app đó) và 6 phím tắt bên trong → bấm **`💾 Lưu & Đồng bộ ESP32`**.
+   - *Riêng nút **Cam** (`Ctrl+Alt+C`) trong Discord:* Vào **Discord → Settings → Keybinds → Toggle Camera** → bấm **Record Keybind** → chạm thẳng nút **Cam** trên ESP32.
+4. **Tab Màn hình chính (Home 30s):**
+   - Đổi **4 Theme màu** (*Warm Cream, Cyber Dark, Midnight Neon, Matcha Mint*) — đồng bộ tức thì xuống ESP32.
+   - Chỉnh thời gian tự về màn hình chính (mặc định **30 giây**), bật/tắt **CPU, GPU, RAM, Drive C:, Network, Time**.
+   - Bấm **`📁 Thêm Icon`** để tải ảnh PNG/JPG/WebP bất kỳ (tự động **Auto-Crop viền thừa & Auto-Downscale xuống `82×66px`** lưu vào SPIFFS của ESP32).
+5. **Cân chỉnh cảm ứng & Mic PC:** Bấm **`🎯 Cân cảm ứng`** (chạm 2 dấu `+` trên màn hình ESP32 để lưu vĩnh viễn vào Flash); kiểm tra tình trạng Mic Windows trực tiếp ở thanh **🎤 Mic PC**.
+6. **Công tắc tiện ích:**
+   - **`🚀 Tự chạy ngầm cùng Windows`:** Bật để tự khởi động âm thầm mỗi khi mở máy.
+   - **`🌌 Đồng bộ Wallpaper Engine (only for strong computers)`:** Lấy hình nền động `Monitor0` của Wallpaper Engine làm nền kính mờ cho Web App *(chỉ khuyên dùng cho máy mạnh)*.
+
+#### 🇬🇧 English
+1. Download and double-click **[`AngyBirds_Studio.exe`](https://github.com/nobonem-emanhbon/esp32-setup/raw/main/AngyBirds_Studio.exe)** *(no Python required)*. It runs silently in the background, auto-detects the CH340 COM port, and opens **`http://127.0.0.1:5050`**.
+2. **Language Toggle (`🇻🇳 VI` / `🇬🇧 EN`):** Click the navbar button to switch the entire interface between Vietnamese and English.
+3. **Apps & Shortcuts Tab (6×6):**
+   - Pick any of the 6 app slots (**Discord**, **Brave**, **VS Code**, plus **3 empty slots**).
+   - Edit name, color, icon text, target `.exe` process (locks hotkeys strictly to that app), and 6 shortcut keys → click **`💾 Save & Sync ESP32`**.
+   - *For Discord **Cam** (`Ctrl+Alt+C`):* Go to **Discord → Settings → Keybinds → Toggle Camera** → click **Record Keybind** → tap **Cam** on the ESP32.
+4. **Home Monitor Tab (30s Idle):**
+   - Switch between **4 instant-sync color themes** (*Warm Cream, Cyber Dark, Midnight Neon, Matcha Mint*).
+   - Adjust idle timeout (default **30s**) and toggle **CPU, GPU, RAM, Drive C:, Network, Time**.
+   - Click **`📁 Add Icon`** to upload any PNG/JPG/WebP image (**Auto-Crop borders & Auto-Downscale to `82×66px`** stored in ESP32 SPIFFS).
+5. **Touch Calibration & PC Mic Monitor:** Click **`🎯 Calibrate`** (tap the 2 crosshairs on the ESP32 screen to save permanently to Flash) and check live Windows mic status/level under **🎤 PC Mic**.
+6. **Utility Switches:**
+   - **`🚀 Auto-Start with Windows`:** Starts silently in the background on Windows boot.
+   - **`🌌 Sync Wallpaper Engine (only for strong computers)`:** Mirrors active Wallpaper Engine `Monitor0` as a live glass Web App background *(not yet fully optimized — strong PCs only)*.
 
 ---
 
@@ -59,24 +107,13 @@ esp32-setup/
 ├── index.html                        # Bilingual GitHub Pages landing site
 ├── firmware/
 │   ├── AngyBirds_Deck/
-│   │   └── AngyBirds_Deck.ino        # ESP32 CYD 2.8" Arduino firmware
+│   │   └── AngyBirds_Deck.ino        # ESP32 CYD 2.8" Arduino firmware (AngyBirds-2.0)
 │   ├── TFT_eSPI_User_Setup.h         # Pre-configured CYD 2-USB ST7789 pinout
 │   └── build/                        # Pre-compiled .bin firmware images
 ├── webapp/
-│   ├── server.py                     # Python Flask + Serial Bridge + Telemetry + Wallpaper Engine sync
+│   ├── server.py                     # Python Flask + Serial Bridge + Telemetry + Auto-Crop
 │   ├── index.html                    # Bilingual (VI/EN) Web App Studio UI
 │   └── config.json                   # Default 6x6 deck & Home Monitor configuration
 ├── requirements.txt                  # Python dependencies (for running from source)
 └── Start_AngyBirds_WebApp.bat        # Run from Python source on Windows
 ```
-
----
-
-## 🔧 Flashing Firmware from Source / Nạp Firmware từ mã nguồn (Arduino IDE)
-
-1. Install **Arduino IDE 2.x** and ESP32 Board Package **`esp32` version `2.0.17`**.
-2. Install libraries: `TFT_eSPI`, `XPT2046_Touchscreen`, `ArduinoJson`, `TJpg_Decoder`.
-3. Copy `firmware/TFT_eSPI_User_Setup.h` into `Documents/Arduino/libraries/TFT_eSPI/User_Setup.h`.
-4. Open `firmware/AngyBirds_Deck/AngyBirds_Deck.ino`, select **Board: `ESP32 Dev Module`** and your **COM Port**.
-5. Hold **`BOOT`** on the back of the CYD board → click **Upload** → release `BOOT` when `Writing...` starts → press **`RESET`** once upload reaches 100%.
-6. Open `http://127.0.0.1:5050` → click **`🎯 Calibrate`** (tap top-left `+` and bottom-right `+`) to save touch calibration permanently to Flash.
