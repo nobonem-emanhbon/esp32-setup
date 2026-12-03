@@ -6,13 +6,13 @@
 <title>Ảngy Birds — ESP32 Stream Deck Studio</title>
 <style>
   :root {
-    --bg: #0b1120;
-    --panel: #131c31;
-    --panel2: #1b2640;
-    --border: #273452;
-    --text: #f1f5f9;
-    --muted: #94a3b8;
-    --accent: #38bdf8;
+    --bg: #0e0b18;
+    --panel: #171226;
+    --panel2: #221a38;
+    --border: #3d2c63;
+    --text: #faf5ff;
+    --muted: #b8a5db;
+    --accent: #a855f7;
     --ok: #22c55e;
     --warn: #f59e0b;
     --err: #ef4444;
@@ -34,27 +34,27 @@
   body.we-active #weBgLayer, body.we-active #weBgOverlay { display: block; }
   main { position: relative; z-index: 2; }
   body.we-active header {
-    background: rgba(15, 23, 42, 0.72); backdrop-filter: blur(10px);
-    border-bottom-color: rgba(148, 163, 184, 0.28);
+    background: rgba(23, 18, 38, 0.74); backdrop-filter: blur(10px);
+    border-bottom-color: rgba(168, 85, 247, 0.34);
   }
   body.we-active .card {
-    background: rgba(15, 23, 42, 0.72); backdrop-filter: blur(10px);
-    border-color: rgba(148, 163, 184, 0.28);
+    background: rgba(23, 18, 38, 0.74); backdrop-filter: blur(10px);
+    border-color: rgba(168, 85, 247, 0.34);
   }
   body.we-active .switch-row, body.we-active .btn-editor, body.we-active .toggle-card {
-    background: rgba(24, 35, 58, 0.72);
+    background: rgba(34, 26, 56, 0.74);
   }
 
   /* Startup Warning & User Guide Modal */
   .modal-backdrop {
-    position: fixed; inset: 0; z-index: 100; background: rgba(2, 6, 23, 0.78);
+    position: fixed; inset: 0; z-index: 100; background: rgba(8, 5, 18, 0.80);
     display: flex; align-items: center; justify-content: center; padding: 16px;
   }
   .modal-backdrop.hidden { display: none; }
   .modal-box {
     width: 100%; max-width: 680px; max-height: 88vh; overflow-y: auto;
-    background: #131c31; border: 1px solid #38bdf8; border-radius: 16px;
-    padding: 22px 24px; box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+    background: #171226; border: 1px solid #a855f7; border-radius: 16px;
+    padding: 22px 24px; box-shadow: 0 24px 60px rgba(0,0,0,0.7);
   }
   .modal-head {
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
@@ -105,12 +105,12 @@
   input:focus, select:focus { border-color: var(--accent); }
   button { cursor: pointer; font-weight: 600; transition: 0.15s; }
   button:hover { filter: brightness(1.12); }
-  .btn-primary { background: #0284c7; border-color: #0ea5e9; color: #fff; }
+  .btn-primary { background: #7c3aed; border-color: #a855f7; color: #fff; }
   .btn-ok { background: #16a34a; border-color: #22c55e; color: #fff; }
   .btn-danger { background: #dc2626; border-color: #ef4444; color: #fff; }
   .btn-ghost { background: transparent; border-color: var(--border); color: var(--muted); }
   .btn-lang {
-    background: #1e293b; border: 1px solid var(--accent); color: #fff;
+    background: #221a38; border: 1px solid var(--accent); color: #fff;
     padding: 7px 11px; font-size: 12px; font-weight: 700; min-width: 78px;
   }
   .btn-github {
@@ -152,7 +152,7 @@
   }
   .preview-tabs { display: flex; gap: 6px; margin-top: 12px; width: 100%; }
   .preview-tabs button { flex: 1; font-size: 12px; padding: 7px 6px; }
-  .preview-tabs button.active { background: #0284c7; border-color: #38bdf8; color: #fff; }
+  .preview-tabs button.active { background: #7c3aed; border-color: #a855f7; color: #fff; }
 
   /* LCD Home Monitor Themes */
   .theme-0 { --lbg: #f5f0e6; --lcard: #ece3d4; --lbd: #d4c4ae; --ltxt: #5e3a24; --lmut: #8c6c54; --lacc: #a04826; --lbarbg: #faf7f2; --lbar: #915634; }
@@ -183,15 +183,18 @@
 
   /* LCD Apps / Actions Grid */
   .lcd-deck { width: 100%; height: 100%; background: #0f172a; display: flex; flex-direction: column; }
+  .lcd-deck.deck-purple { background: #12101b; }
   .lcd-topbar {
     height: 36px; background: #1e293b; padding: 0 8px;
     display: flex; align-items: center; justify-content: space-between;
     font-size: 12px; font-weight: 700; color: #fff;
   }
+  .lcd-deck.deck-purple .lcd-topbar { background: #211c32; }
   .lcd-pill {
     background: #0ea5e9; color: #fff; border-radius: 5px; padding: 3px 8px;
     font-size: 10px; font-weight: 700; cursor: pointer;
   }
+  .lcd-deck.deck-purple .lcd-pill { background: #9333ea; }
   .lcd-grid {
     flex: 1; padding: 8px; display: grid; grid-template-columns: repeat(3, 1fr);
     grid-template-rows: repeat(2, 1fr); gap: 8px;
@@ -199,16 +202,23 @@
   .lcd-tile {
     border-radius: 9px; border: 1.5px solid rgba(255,255,255,0.85);
     display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: 4px; cursor: pointer; transition: transform 0.1s; position: relative;
+    gap: 3px; cursor: pointer; transition: transform 0.1s; position: relative;
     color: #fff; text-align: center; padding: 4px;
   }
   .lcd-tile:hover { transform: scale(1.03); }
   .lcd-tile.selected { outline: 3px solid #facc15; outline-offset: 1px; }
   .lcd-tile.empty { background: #161e2e !important; border-color: #334155; color: #64748b; }
+  .lcd-deck.deck-purple .lcd-tile.empty { background: #1d182e !important; border-color: #4c1d95; color: #a78bfa; }
   .lcd-badge {
-    width: 34px; height: 34px; border-radius: 50%; background: rgba(15,23,42,0.75);
+    width: 36px; height: 36px; border-radius: 50%; background: rgba(20,16,36,0.85);
     display: grid; place-items: center; font-weight: 800; font-size: 12px;
   }
+  .lcd-logo-box {
+    width: 44px; height: 44px; border-radius: 10px; background: #141024;
+    display: flex; align-items: center; justify-content: center; padding: 6px;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,0.12);
+  }
+  .lcd-logo-box img { width: 100%; height: 100%; object-fit: contain; display: block; }
   .lcd-name { font-size: 12px; font-weight: 700; line-height: 1.1; }
   .lcd-sub { font-size: 9px; opacity: 0.85; }
   .lcd-toggledot {
@@ -225,7 +235,9 @@
   .app-chip {
     padding: 8px 6px; border-radius: 9px; text-align: center; font-size: 12px; font-weight: 700;
     border: 2px solid transparent; cursor: pointer; background: var(--panel2); color: var(--muted);
+    display: flex; align-items: center; justify-content: center; gap: 5px; overflow: hidden;
   }
+  .app-chip img { width: 16px; height: 16px; object-fit: contain; flex-shrink: 0; border-radius: 3px; }
   .app-chip.active { border-color: #facc15; color: #fff; }
 
   .form-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
@@ -266,33 +278,43 @@
     position: absolute; content: ""; height: 20px; width: 20px; left: 3px; bottom: 3px;
     background: #fff; border-radius: 50%; transition: 0.2s;
   }
-  .switch input:checked + .slider { background: #0ea5e9; }
+  .switch input:checked + .slider { background: #a855f7; }
   .switch input:checked + .slider:before { transform: translateX(20px); }
 
   .log-box {
-    background: rgba(7, 11, 20, 0.85); border: 1px solid var(--border); border-radius: 10px;
+    background: rgba(12, 8, 24, 0.88); border: 1px solid var(--border); border-radius: 10px;
     padding: 12px; height: 280px; overflow-y: auto; font-family: Consolas, monospace; font-size: 12px;
   }
   .log-item { padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
-  .log-ok { color: #4ade80; } .log-warn { color: #fbbf24; } .log-err { color: #f87171; } .log-info { color: #93c5fd; }
+  .log-ok { color: #4ade80; } .log-warn { color: #fbbf24; } .log-err { color: #f87171; } .log-info { color: #c4b5fd; }
 
   .hint {
-    background: rgba(56,189,248,0.1); border: 1px solid rgba(56,189,248,0.3);
-    border-radius: 10px; padding: 10px 12px; font-size: 12px; color: #bae6fd; margin-top: 12px; line-height: 1.5;
+    background: rgba(168,85,247,0.12); border: 1px solid rgba(168,85,247,0.35);
+    border-radius: 10px; padding: 10px 12px; font-size: 12px; color: #e9d5ff; margin-top: 12px; line-height: 1.5;
   }
   .toast {
-    position: fixed; bottom: 20px; right: 20px; background: #0f172a; border: 1px solid var(--accent);
+    position: fixed; bottom: 20px; right: 20px; background: #171226; border: 1px solid var(--accent);
     color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 13px; font-weight: 600;
-    box-shadow: 0 10px 30px rgba(0,0,0,0.4); opacity: 0; pointer-events: none; transition: 0.25s; z-index: 50;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.45); opacity: 0; pointer-events: none; transition: 0.25s; z-index: 50;
   }
   .toast.show { opacity: 1; }
 
-  /* Auto-Open & Installed App Picker Bar */
+  /* Auto-Open, App Logo & Installed App Picker Bar */
   .app-launch-bar {
     background: var(--panel2); border: 1px solid var(--border); border-radius: 10px;
-    padding: 10px 12px; margin-bottom: 14px; display: flex; flex-direction: column; gap: 8px;
+    padding: 10px 12px; margin-bottom: 14px; display: flex; flex-direction: column; gap: 9px;
   }
-  body.we-active .app-launch-bar { background: rgba(24, 35, 58, 0.72); }
+  body.we-active .app-launch-bar { background: rgba(34, 26, 56, 0.74); }
+  .app-logo-row {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    padding-top: 8px; border-top: 1px solid rgba(168, 85, 247, 0.22);
+  }
+  .app-logo-preview {
+    width: 42px; height: 42px; border-radius: 10px; background: #141024;
+    border: 1px solid var(--border); display: flex; align-items: center; justify-content: center;
+    padding: 5px; cursor: pointer; flex-shrink: 0; font-weight: 800; font-size: 13px; color: var(--muted);
+  }
+  .app-logo-preview img { width: 100%; height: 100%; object-fit: contain; display: block; }
   .app-launch-top {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
   }
@@ -446,6 +468,21 @@
         <div class="field" style="gap:3px;">
           <label id="lblLaunchCmd">Đường dẫn mở App / Web / File (để trống = tự tìm trên Windows)</label>
           <input id="appLaunchCmd" placeholder="VD: https://youtube.com, C:\...\app.exe (để trống = tự tìm)" oninput="updateAppField('launchCmd', this.value)" />
+        </div>
+        <div class="app-logo-row">
+          <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+            <div id="appLogoPreview" class="app-logo-preview" onclick="document.getElementById('appLogoFileInput').click()" title="Upload Logo">DC</div>
+            <div style="min-width:0;">
+              <div id="lblAppLogoTitle" style="font-size:12.5px;font-weight:700;">🎨 Logo ứng dụng (hiện trên ESP32 &amp; Web)</div>
+              <small id="lblAppLogoSub" style="color:var(--muted);font-size:11px;">Tự lấy từ icon shortcut Windows hoặc tải ảnh PNG/JPG/ICO bất kỳ</small>
+            </div>
+          </div>
+          <div class="app-launch-actions">
+            <input id="appLogoFileInput" type="file" accept="image/*,.ico" style="display:none;" onchange="uploadAppLogo(this)" />
+            <button id="btnAutoLogo" class="btn-primary" onclick="autoFetchAppLogo(false)">✨ Tự lấy Logo</button>
+            <button id="btnUploadLogo" class="btn-ghost" onclick="document.getElementById('appLogoFileInput').click()">🖼️ Thêm Logo</button>
+            <button id="btnClearLogo" class="btn-ghost" onclick="clearAppLogo()">🗑️ Xóa</button>
+          </div>
         </div>
       </div>
 
@@ -642,9 +679,17 @@ const I18N = {
     pkLoading: "⏳ Đang quét danh sách ứng dụng trên Windows...",
     pkCount: (n) => `Tìm thấy ${n} ứng dụng — bấm để tự điền vào ô hiện tại`,
     pkEmpty: "Không tìm thấy ứng dụng phù hợp.",
-    toastAppPicked: (n) => `✅ Đã chọn "${n}" — bấm 💾 Lưu & Đồng bộ ESP32!`,
-    toastFilePicked: (n) => `📂 Đã chọn file "${n}" — bấm 💾 Lưu & Đồng bộ ESP32!`,
+    toastAppPicked: (n) => `✅ Đã chọn "${n}" — đang tự lấy Logo từ shortcut...`,
+    toastFilePicked: (n) => `📂 Đã chọn file "${n}" — đang tự lấy Logo...`,
     toastOpeningApp: (n) => `🚀 Đang mở: ${n}...`,
+    appLogoTitle: "🎨 Logo ứng dụng (hiện trên ESP32 & Web)",
+    appLogoSub: "Tự lấy từ icon shortcut Windows / Store / web hoặc tải ảnh PNG/JPG/ICO",
+    autoLogoBtn: "✨ Tự lấy Logo",
+    uploadLogoBtn: "🖼️ Thêm Logo",
+    clearLogoBtn: "🗑️ Xóa",
+    toastLogoOk: (n) => `🎨 Đã cập nhật Logo cho "${n}"!`,
+    toastLogoAutoOk: (n) => `✨ Đã tự lấy Logo từ shortcut cho "${n}"!`,
+    toastLogoCleared: "🗑️ Đã xóa Logo ứng dụng.",
     btnsInside: "6 Nút phím tắt bên trong",
     keyTitle: (n) => `Nút #${n}`,
     enableKey: "Bật",
@@ -660,7 +705,7 @@ const I18N = {
     theme: "Giao diện màu ESP32 (Theme)",
     th0: "Warm Cream (Kem ấm)",
     th1: "Cyber Dark (Xanh công nghệ)",
-    th2: "Midnight Neon (Tím hồng)",
+    th2: "Midnight Neon (Tím đen - Mặc định)",
     th3: "Matcha Mint (Xanh dịu)",
     deckTitle: "Tên hiển thị thanh trên cùng",
     rotTouch: "Xoay màn hình & Chỉnh trục cảm ứng",
@@ -772,9 +817,17 @@ const I18N = {
     pkLoading: "⏳ Scanning installed Windows apps...",
     pkCount: (n) => `Found ${n} apps — click one to auto-fill this slot`,
     pkEmpty: "No matching apps found.",
-    toastAppPicked: (n) => `✅ Selected "${n}" — click 💾 Save & Sync ESP32!`,
-    toastFilePicked: (n) => `📂 Selected "${n}" — click 💾 Save & Sync ESP32!`,
+    toastAppPicked: (n) => `✅ Selected "${n}" — auto-fetching shortcut logo...`,
+    toastFilePicked: (n) => `📂 Selected "${n}" — auto-fetching logo...`,
     toastOpeningApp: (n) => `🚀 Opening: ${n}...`,
+    appLogoTitle: "🎨 App Logo (shown on ESP32 & Web)",
+    appLogoSub: "Auto-extract from Windows shortcut / Store / URL or upload PNG/JPG/ICO",
+    autoLogoBtn: "✨ Auto Logo",
+    uploadLogoBtn: "🖼️ Add Logo",
+    clearLogoBtn: "🗑️ Clear",
+    toastLogoOk: (n) => `🎨 Updated Logo for "${n}"!`,
+    toastLogoAutoOk: (n) => `✨ Auto-extracted shortcut Logo for "${n}"!`,
+    toastLogoCleared: "🗑️ App logo cleared.",
     btnsInside: "6 Shortcut Buttons inside",
     keyTitle: (n) => `Key #${n}`,
     enableKey: "On",
@@ -790,7 +843,7 @@ const I18N = {
     theme: "ESP32 Color Theme",
     th0: "Warm Cream",
     th1: "Cyber Dark",
-    th2: "Midnight Neon",
+    th2: "Midnight Neon (Dark Purple - Default)",
     th3: "Matcha Mint",
     deckTitle: "Top Bar Title",
     rotTouch: "Screen Rotation & Touch Axis",
@@ -894,6 +947,11 @@ function applyLang() {
   set("pkRefreshBtn", T("pkRefresh"));
   const ps = document.getElementById("pkSearch");
   if (ps) ps.placeholder = T("pkSearchPh");
+  set("lblAppLogoTitle", T("appLogoTitle"));
+  set("lblAppLogoSub", T("appLogoSub"));
+  set("btnAutoLogo", T("autoLogoBtn"));
+  set("btnUploadLogo", T("uploadLogoBtn"));
+  set("btnClearLogo", T("clearLogoBtn"));
   set("lblBtnsInside", T("btnsInside"));
   set("lblIdleSec", T("idleSec"));
   set("lblTheme", T("theme"));
@@ -928,6 +986,8 @@ let bgVer = Date.now();
 let weMeta = { kind: "image", title: "" };
 let hasCustomIcon = false;
 let iconVer = Date.now();
+let appLogos = [false, false, false, false, false, false];
+let appLogoVers = [Date.now(), Date.now(), Date.now(), Date.now(), Date.now(), Date.now()];
 let liveStats = {
   cp: 14, ct: 46, cw: 19.7, gp: 32, gt: 40, gw: 5.6,
   ru: 11.2, rt: 23.2, dc: 58, nu: 12.4, nd: 145.2,
@@ -993,6 +1053,8 @@ async function init() {
   if (st.we) weMeta = st.we;
   if (st.bgVer) bgVer = st.bgVer;
   if (typeof st.hasIcon === "boolean") { hasCustomIcon = st.hasIcon; iconVer = st.iconVer || iconVer; }
+  if (Array.isArray(st.appLogos)) appLogos = st.appLogos;
+  if (Array.isArray(st.appLogoVers)) appLogoVers = st.appLogoVers;
   if (cfg.home.syncBg) applyWallpaperEngineBg(true, weMeta, bgVer);
   renderAll();
   setInterval(pollStatus, 1500);
@@ -1293,6 +1355,7 @@ function pickInstalledApp(item) {
   renderAppEditor();
   renderPreview();
   toast(T("toastAppPicked", a.name));
+  autoFetchAppLogo(true);
 }
 
 async function browseAppFile() {
@@ -1314,8 +1377,68 @@ async function browseAppFile() {
     renderAppEditor();
     renderPreview();
     toast(T("toastFilePicked", a.name));
+    autoFetchAppLogo(true);
   } catch (e) {
     toast("❌ Error opening file dialog");
+  }
+}
+
+async function uploadAppLogo(inputEl) {
+  if (!inputEl.files || !inputEl.files.length) return;
+  const idx = selectedApp;
+  const fd = new FormData();
+  fd.append("file", inputEl.files[0]);
+  try {
+    const res = await fetch(`/api/app-logo/${idx}/upload`, { method: "POST", body: fd }).then(r => r.json());
+    inputEl.value = "";
+    if (res.ok) {
+      appLogos[idx] = true;
+      appLogoVers[idx] = res.ver || Date.now();
+      renderAppEditor();
+      renderPreview();
+      toast(T("toastLogoOk", cfg.apps[idx].name));
+    } else {
+      toast("❌ " + (res.message || "Error"));
+    }
+  } catch (e) {
+    inputEl.value = "";
+    toast("❌ Upload error");
+  }
+}
+
+async function autoFetchAppLogo(silent = false) {
+  const idx = selectedApp;
+  const a = cfg.apps[idx];
+  try {
+    const res = await api(`/api/app-logo/${idx}/auto`, "POST", {
+      name: a.name,
+      targetProcess: a.targetProcess || "",
+      launchCmd: a.launchCmd || "",
+      color: a.color || "#5865F2"
+    });
+    if (res.ok) {
+      appLogos[idx] = true;
+      appLogoVers[idx] = res.ver || Date.now();
+      renderAppEditor();
+      renderPreview();
+      toast(T("toastLogoAutoOk", a.name));
+    } else if (!silent) {
+      toast("⚠️ " + (res.message || "Logo not found"));
+    }
+  } catch (e) {
+    if (!silent) toast("❌ Auto-fetch logo failed");
+  }
+}
+
+async function clearAppLogo() {
+  const idx = selectedApp;
+  const res = await api(`/api/app-logo/${idx}/clear`, "POST");
+  if (res.ok) {
+    appLogos[idx] = false;
+    appLogoVers[idx] = res.ver || Date.now();
+    renderAppEditor();
+    renderPreview();
+    toast(T("toastLogoCleared"));
   }
 }
 
@@ -1341,7 +1464,14 @@ function renderAppSelector() {
     div.className = "app-chip" + (i === selectedApp ? " active" : "");
     div.style.background = a.enabled ? a.color : "";
     div.style.color = a.enabled ? "#fff" : "";
-    div.textContent = a.enabled ? a.name : T("emptySlot", i + 1);
+    if (a.enabled && appLogos[i]) {
+      const img = document.createElement("img");
+      img.src = `/api/app-logo/${i}.png?v=${appLogoVers[i]}`;
+      div.appendChild(img);
+    }
+    const sp = document.createElement("span");
+    sp.textContent = a.enabled ? a.name : T("emptySlot", i + 1);
+    div.appendChild(sp);
     div.onclick = () => selectApp(i);
     box.appendChild(div);
   });
@@ -1358,6 +1488,15 @@ function renderAppEditor() {
   document.getElementById("appAutoOpen").checked = (a.autoOpen !== false);
   document.getElementById("appLaunchCmd").value = a.launchCmd || "";
   document.getElementById("editingAppLabel").textContent = a.name;
+
+  const lp = document.getElementById("appLogoPreview");
+  if (lp) {
+    if (appLogos[selectedApp]) {
+      lp.innerHTML = `<img src="/api/app-logo/${selectedApp}.png?v=${appLogoVers[selectedApp]}" />`;
+    } else {
+      lp.textContent = a.icon || "+";
+    }
+  }
 
   const list = document.getElementById("btnList");
   list.innerHTML = "";
@@ -1495,9 +1634,10 @@ function renderPreview() {
     return;
   }
 
+  const deckCls = (cfg.home.theme === 2) ? "lcd-deck deck-purple" : "lcd-deck";
   if (previewMode === 1) {
     lcd.innerHTML = `
-      <div class="lcd-deck">
+      <div class="${deckCls}">
         <div class="lcd-topbar">
           <span><span class="dot ${connected ? 'on' : ''}" style="display:inline-block;margin-right:6px;"></span>${cfg.home.title}</span>
           <span class="lcd-pill" onclick="setPreviewMode(0)">HOME</span>
@@ -1507,7 +1647,9 @@ function renderPreview() {
             <div class="lcd-tile ${a.enabled ? '' : 'empty'} ${i === selectedApp ? 'selected' : ''}"
                  style="background:${a.color}" onclick="selectApp(${i}); setPreviewMode(2);">
               ${a.enabled
-                ? `<div class="lcd-badge">${a.icon}</div><div class="lcd-name">${a.name}</div>`
+                ? `${appLogos[i]
+                    ? `<div class="lcd-logo-box"><img src="/api/app-logo/${i}.png?v=${appLogoVers[i]}" /></div>`
+                    : `<div class="lcd-badge">${a.icon}</div>`}<div class="lcd-name">${a.name}</div>`
                 : `<div style="font-size:24px;font-weight:700;">+</div><div class="lcd-sub">Empty</div>`}
             </div>
           `).join("")}
@@ -1519,11 +1661,11 @@ function renderPreview() {
 
   const a = cfg.apps[selectedApp];
   lcd.innerHTML = `
-    <div class="lcd-deck">
+    <div class="${deckCls}">
       <div class="lcd-topbar" style="background:${a.color}">
-        <span class="lcd-pill" style="background:#0f172a" onclick="setPreviewMode(1)">&lt; BACK</span>
+        <span class="lcd-pill" style="background:#141024" onclick="setPreviewMode(1)">&lt; BACK</span>
         <span>${a.name}</span>
-        <span class="lcd-pill" style="background:#0f172a" onclick="setPreviewMode(0)">HOME</span>
+        <span class="lcd-pill" style="background:#141024" onclick="setPreviewMode(0)">HOME</span>
       </div>
       <div class="lcd-grid">
         ${a.btns.map((b, i) => `
@@ -1575,6 +1717,15 @@ async function pollStatus() {
       hasCustomIcon = data.hasIcon;
       iconVer = data.iconVer || iconVer;
       needFullRedraw = true;
+    }
+    if (Array.isArray(data.appLogos) && Array.isArray(data.appLogoVers)) {
+      const changed = data.appLogos.some((v, i) => v !== appLogos[i] || data.appLogoVers[i] !== appLogoVers[i]);
+      if (changed) {
+        appLogos = data.appLogos;
+        appLogoVers = data.appLogoVers;
+        renderAppEditor();
+        needFullRedraw = true;
+      }
     }
     if (needFullRedraw) {
       renderPreview();

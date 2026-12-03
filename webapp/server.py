@@ -21,8 +21,11 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
+import urllib.parse
+import urllib.request
 import webbrowser
 import winreg
 from collections import deque
@@ -33,7 +36,7 @@ import serial.tools.list_ports
 from flask import Flask, Response, jsonify, request, send_file, send_from_directory
 
 try:
-    from PIL import Image, ImageChops, ImageEnhance, ImageOps
+    from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageOps
     HAS_PIL = True
 except Exception:
     HAS_PIL = False
@@ -55,6 +58,8 @@ else:
 CONFIG_PATH = os.path.join(BASE_DIR, "config.json")
 BG_CACHE_PATH = os.path.join(BASE_DIR, "bg_cache.jpg")
 ICON_CACHE_PATH = os.path.join(BASE_DIR, "custom_icon.jpg")
+APP_LOGOS_DIR = os.path.join(BASE_DIR, "app_logos")
+DEFAULT_LOGOS_DIR = os.path.join(RESOURCE_DIR, "default_logos")
 GITHUB_URL = "https://github.com/nobonem-emanhbon/esp32-setup"
 STARTUP_REG_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 STARTUP_REG_NAME = "AngyBirdsStudio"
@@ -102,7 +107,7 @@ DEFAULT_CONFIG = {
     "baud": 115200,
     "home": {
         "title": "ANGY BIRDS",
-        "theme": 0,          # 0=Warm Cream, 1=Cyber Dark, 2=Midnight Neon, 3=Matcha Mint
+        "theme": 2,          # 0=Warm Cream, 1=Cyber Dark, 2=Midnight Neon (Default), 3=Matcha Mint
         "idleSec": 30,       # Auto return to Home Monitor after 30s idle
         "rotation": 1,       # 1 or 3
         "touchFlip": 0,      # 0=Normal, 1=FlipX, 2=FlipY, 3=FlipXY
@@ -201,6 +206,34 @@ def save_config(cfg):
 config = load_config()
 config_lock = threading.Lock()
 event_logs = deque(maxlen=60)
+app_logo_versions = [int(time.time())] * 6
+
+def get_app_logo_path(idx: int):
+    return os.path.join(APP_LOGOS_DIR, f"app_{idx}.png")
+
+def has_app_logo(idx: int):
+    return 0 <= idx < 6 and os.path.isfile(get_app_logo_path(idx))
+
+def ensure_default_app_logos():
+    os.makedirs(APP_LOGOS_DIR, exist_ok=True)
+    for i in range(3):
+        dst = get_app_logo_path(i)
+        if os.path.isfile(dst):
+            continue
+        with config_lock:
+            a = config["apps"][i] if i < len(config.get("apps", [])) else {}
+            cleared = bool(a.get("logoCleared", False))
+        if cleared:
+            continue
+        src = os.path.join(DEFAULT_LOGOS_DIR, f"app_{i}.png")
+        if os.path.isfile(src):
+            try:
+                shutil.copyfile(src, dst)
+                app_logo_versions[i] = int(time.time())
+            except Exception:
+                pass
+
+ensure_default_app_logos()
 
 def add_log(msg, level="info"):
     ts = datetime.datetime.now().strftime("%H:%M:%S")
@@ -908,6 +941,271 @@ $f.Dispose()
     except Exception:
         return ""
 
+# ---------------- App Logo Auto-Extractor & ESP32 44x44 Renderer ----------------
+def hex_to_rgb(hex_str: str, fallback=(88, 101, 242)):
+    try:
+        s = (hex_str or "").strip().lstrip("#")
+        if len(s) == 6:
+            return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16))
+    except Exception:
+        pass
+    return fallback
+
+def normalize_app_logo_png(raw_bytes: bytes) -> bytes:
+    """EXIF orient -> trim transparent/solid edges -> fit cleanly onto 128x128 transparent PNG."""
+    if not HAS_PIL or not raw_bytes:
+        return b""
+    with Image.open(io.BytesIO(raw_bytes)) as im:
+        im = ImageOps.exif_transpose(im)
+        rgba = im.convert("RGBA")
+        alpha_bbox = rgba.getchannel("A").getbbox()
+        if alpha_bbox:
+            rgba = rgba.crop(alpha_bbox)
+        w, h = rgba.size
+        if w <= 0 or h <= 0:
+            return b""
+        scale = min(116.0 / w, 116.0 / h)
+        nw = max(1, int(round(w * scale)))
+        nh = max(1, int(round(h * scale)))
+        rgba = rgba.resize((nw, nh), Image.Resampling.LANCZOS)
+        canvas = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+        canvas.paste(rgba, ((128 - nw) // 2, (128 - nh) // 2), rgba)
+        out = io.BytesIO()
+        canvas.save(out, format="PNG", optimize=True)
+        return out.getvalue()
+
+def render_app_logo_for_esp32(idx: int, tile_hex: str = "#5865F2", max_bytes: int = 2400) -> bytes:
+    """Render 44x44 JPEG logo inside a dark-purple rounded badge blended seamlessly onto tile_hex."""
+    lp = get_app_logo_path(idx)
+    if not HAS_PIL or not os.path.isfile(lp):
+        return b""
+    tile_rgb = hex_to_rgb(tile_hex, (88, 101, 242))
+    badge_rgb = (20, 16, 36)  # Sleek dark purple pill (#141024)
+    # Render at 2x (88x88) then Lanczos downscale to 44x44 for silky anti-aliased rounded corners
+    base = Image.new("RGBA", (88, 88), tile_rgb + (255,))
+    draw = ImageDraw.Draw(base)
+    draw.rounded_rectangle([2, 2, 85, 85], radius=20, fill=badge_rgb + (255,))
+    with Image.open(lp) as im:
+        rgba = im.convert("RGBA")
+        bbox = rgba.getchannel("A").getbbox()
+        if bbox:
+            rgba = rgba.crop(bbox)
+        w, h = rgba.size
+        if w > 0 and h > 0:
+            scale = min(64.0 / w, 64.0 / h)
+            nw = max(1, int(round(w * scale)))
+            nh = max(1, int(round(h * scale)))
+            rgba = rgba.resize((nw, nh), Image.Resampling.LANCZOS)
+            base.alpha_composite(rgba, ((88 - nw) // 2, (88 - nh) // 2))
+    final_im = base.convert("RGB").resize((44, 44), Image.Resampling.LANCZOS)
+    final_im = ImageEnhance.Sharpness(final_im).enhance(1.15)
+    data = b""
+    for q in (88, 80, 72, 62):
+        out = io.BytesIO()
+        final_im.save(out, format="JPEG", quality=q, optimize=True, progressive=False)
+        data = out.getvalue()
+        if len(data) <= max_bytes:
+            break
+    return data
+
+def _extract_icon_via_powershell(target_path: str, out_png: str) -> bool:
+    """Extract 128x128 RGBA icon from any Windows .lnk, .exe, .ico, file, or shell:AppsFolder UWP app."""
+    ps_script = r"""
+param([string]$Target, [string]$OutPng)
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$ErrorActionPreference = 'SilentlyContinue'
+Add-Type -AssemblyName System.Drawing
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public class AbIconUtil {
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern uint PrivateExtractIcons(
+        string szFileName, int nIconIndex, int cxIcon, int cyIcon,
+        IntPtr[] phicon, uint[] piconid, uint nIcons, uint flags);
+    [DllImport("user32.dll")]
+    public static extern bool DestroyIcon(IntPtr hIcon);
+}
+"@
+
+function Save-FromFile($src, $idx, $dst) {
+    if (-not $src -or -not (Test-Path $src)) { return $false }
+    $hIcons = New-Object IntPtr[] 1
+    $ids = New-Object uint32[] 1
+    foreach ($sz in @(128, 64, 48, 32)) {
+        $n = [AbIconUtil]::PrivateExtractIcons($src, $idx, $sz, $sz, $hIcons, $ids, 1, 0)
+        if ($n -gt 0 -and $hIcons[0] -ne [IntPtr]::Zero) {
+            $ic = [System.Drawing.Icon]::FromHandle($hIcons[0])
+            $bmp = $ic.ToBitmap()
+            $bmp.Save($dst, [System.Drawing.Imaging.ImageFormat]::Png)
+            $bmp.Dispose()
+            $ic.Dispose()
+            [AbIconUtil]::DestroyIcon($hIcons[0]) | Out-Null
+            return $true
+        }
+    }
+    try {
+        $ic = [System.Drawing.Icon]::ExtractAssociatedIcon($src)
+        if ($ic) {
+            $bmp = $ic.ToBitmap()
+            $bmp.Save($dst, [System.Drawing.Imaging.ImageFormat]::Png)
+            $bmp.Dispose()
+            $ic.Dispose()
+            return $true
+        }
+    } catch {}
+    return $false
+}
+
+$t = [Environment]::ExpandEnvironmentVariables($Target).Trim('"')
+
+# Case 1: UWP / Microsoft Store App (shell:AppsFolder\<PFN>!<Id>)
+if ($t -match '^shell:AppsFolder\\(.+)$') {
+    $appid = $Matches[1]
+    if ($appid -match '^([^!]+)!') {
+        $pfn = $Matches[1]
+        $pkg = Get-AppxPackage | Where-Object { $_.PackageFamilyName -ieq $pfn } | Select-Object -First 1
+        if ($pkg -and $pkg.InstallLocation -and (Test-Path $pkg.InstallLocation)) {
+            $assetsDir = Join-Path $pkg.InstallLocation 'Assets'
+            if (-not (Test-Path $assetsDir)) { $assetsDir = $pkg.InstallLocation }
+            $pngs = Get-ChildItem -Path $assetsDir -Recurse -Filter *.png | Where-Object {
+                $_.Name -match '(?i)(Square44x44|Square150x150|AppList|Logo|StoreLogo)' -and $_.Name -notmatch '(?i)(contrast|wide|splash)'
+            } | Sort-Object Length -Descending
+            if ($pngs -and $pngs.Count -gt 0) {
+                Copy-Item -Path $pngs[0].FullName -Destination $OutPng -Force
+                Write-Output 'OK'
+                exit 0
+            }
+        }
+    }
+    if (Test-Path $appid) {
+        if (Save-FromFile $appid 0 $OutPng) { Write-Output 'OK'; exit 0 }
+    }
+    exit 1
+}
+
+# Case 2: .lnk Shortcut
+if ($t.ToLower().EndsWith('.lnk') -and (Test-Path $t)) {
+    $wsh = New-Object -ComObject WScript.Shell
+    $sc = $wsh.CreateShortcut($t)
+    $iconLoc = $sc.IconLocation
+    $idx = 0
+    $src = ''
+    if ($iconLoc -and $iconLoc -ne ',0') {
+        $parts = $iconLoc.Split(',')
+        $cand = [Environment]::ExpandEnvironmentVariables($parts[0].Trim()).Trim('"')
+        if ($parts.Length -gt 1) { [int]::TryParse($parts[1].Trim(), [ref]$idx) | Out-Null }
+        if ($cand -and (Test-Path $cand)) { $src = $cand }
+    }
+    if (-not $src -and $sc.TargetPath) {
+        $tp = [Environment]::ExpandEnvironmentVariables($sc.TargetPath).Trim('"')
+        if (Test-Path $tp) { $src = $tp; $idx = 0 }
+    }
+    if ($src -and (Save-FromFile $src $idx $OutPng)) {
+        Write-Output 'OK'
+        exit 0
+    }
+}
+
+# Case 3: Direct .exe / .ico / file
+if ($t -and (Test-Path $t)) {
+    if (Save-FromFile $t 0 $OutPng) {
+        Write-Output 'OK'
+        exit 0
+    }
+}
+exit 1
+"""
+    tmp_ps = None
+    try:
+        with tempfile.NamedTemporaryFile("w", suffix=".ps1", delete=False, encoding="utf-8") as fp:
+            fp.write(ps_script)
+            tmp_ps = fp.name
+        out = subprocess.check_output(
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", tmp_ps, "-Target", target_path, "-OutPng", out_png],
+            stderr=subprocess.DEVNULL,
+            creationflags=0x08000000,
+            timeout=12,
+        ).decode("utf-8", errors="ignore").strip()
+        return ("OK" in out) and os.path.isfile(out_png) and os.path.getsize(out_png) > 0
+    except Exception:
+        return False
+    finally:
+        if tmp_ps and os.path.isfile(tmp_ps):
+            try:
+                os.remove(tmp_ps)
+            except Exception:
+                pass
+
+def extract_app_logo_png(app_obj: dict) -> bytes:
+    """Auto-find and extract a crisp 128x128 RGBA PNG logo from Windows shortcut/.exe/Store app or website URL."""
+    aname = (app_obj.get("name") or "").strip()
+    tproc = (app_obj.get("targetProcess") or "").strip()
+    lcmd = (app_obj.get("launchCmd") or "").strip()
+
+    # If launchCmd is blank, auto-resolve the installed Windows shortcut/app first
+    target = lcmd
+    if not target:
+        resolved, _ = resolve_app_launch_target(aname, tproc)
+        target = resolved
+
+    if not target:
+        return b""
+
+    exp = os.path.expandvars(target).strip()
+
+    # Website URL -> fetch clean 128px favicon
+    if exp.lower().startswith(("http://", "https://")):
+        try:
+            host = urllib.parse.urlparse(exp).netloc
+            if host:
+                fav_url = f"https://www.google.com/s2/favicons?domain={urllib.parse.quote(host)}&sz=128"
+                req = urllib.request.Request(fav_url, headers={"User-Agent": "Mozilla/5.0"})
+                with urllib.request.urlopen(req, timeout=5) as r:
+                    raw = r.read()
+                return normalize_app_logo_png(raw)
+        except Exception:
+            return b""
+
+    # If command has arguments (e.g. Update.exe --processStart Discord.exe), peel the executable path
+    if not exp.lower().startswith("shell:") and not os.path.exists(exp.strip('"')):
+        try:
+            parts = shlex.split(exp, posix=False)
+            if parts:
+                cand = parts[0].strip('"')
+                if os.path.exists(cand):
+                    exp = cand
+        except Exception:
+            pass
+
+    # If target is already an image/ico file, normalize directly with Pillow
+    ext = os.path.splitext(exp.strip('"'))[1].lower()
+    if ext in (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".ico") and os.path.isfile(exp.strip('"')):
+        try:
+            with open(exp.strip('"'), "rb") as f:
+                return normalize_app_logo_png(f.read())
+        except Exception:
+            pass
+
+    # Extract via Windows Shell / PrivateExtractIcons / AppxPackage
+    tmp_png = None
+    try:
+        fd, tmp_png = tempfile.mkstemp(suffix=".png")
+        os.close(fd)
+        if _extract_icon_via_powershell(exp, tmp_png):
+            with open(tmp_png, "rb") as f:
+                raw = f.read()
+            return normalize_app_logo_png(raw)
+    except Exception:
+        pass
+    finally:
+        if tmp_png and os.path.isfile(tmp_png):
+            try:
+                os.remove(tmp_png)
+            except Exception:
+                pass
+    return b""
+
 def execute_button_action(app_idx: int, btn_idx: int):
     with config_lock:
         if not (0 <= app_idx < len(config["apps"])):
@@ -1183,6 +1481,10 @@ class SerialBridge:
                     self.push_custom_icon(fp.read())
             except Exception:
                 pass
+        # Push per-app 44x44 JPEG logos to ESP32 SPIFFS
+        for i, a in enumerate(cfg.get("apps", [])[:6]):
+            if a.get("enabled") and has_app_logo(i):
+                self.push_app_logo(i, a.get("color", "#5865F2"))
         return True
 
     def push_wallpaper(self, jpeg_bytes: bytes):
@@ -1239,6 +1541,36 @@ class SerialBridge:
             add_log("🗑️ Đã xóa Icon tùy chỉnh trên ESP32.", "info")
         return True
 
+    def push_app_logo(self, idx: int, tile_hex: str = "#5865F2"):
+        if not self.connected or not (0 <= idx < 6):
+            return False
+        jpeg_bytes = render_app_logo_for_esp32(idx, tile_hex)
+        if not jpeg_bytes:
+            return False
+        self.bg_busy = True
+        try:
+            self.send_json({"t": "alstart", "i": idx, "sz": len(jpeg_bytes)})
+            time.sleep(0.08)
+            chunk_size = 240
+            for pos in range(0, len(jpeg_bytes), chunk_size):
+                chunk = jpeg_bytes[pos:pos + chunk_size]
+                b64 = base64.b64encode(chunk).decode("ascii")
+                if not self.send_json({"t": "alc", "d": b64}):
+                    return False
+                time.sleep(0.020)
+            time.sleep(0.06)
+            self.send_json({"t": "alend"})
+            add_log(f"🎨 Đã gửi Logo App #{idx + 1} ({round(len(jpeg_bytes)/1024, 1)} KB) lên ESP32!", "ok")
+            return True
+        finally:
+            self.bg_busy = False
+
+    def clear_app_logo(self, idx: int):
+        if self.connected and (0 <= idx < 6):
+            self.send_json({"t": "alclr", "i": idx})
+            add_log(f"🗑️ Đã xóa Logo App #{idx + 1} trên ESP32.", "info")
+        return True
+
     def _read_loop(self):
         while self.running:
             line = None
@@ -1280,19 +1612,24 @@ class SerialBridge:
         elif t in ("ready", "pong"):
             fw = msg.get("fw", "OK")
             add_log(f"ESP32 phản hồi: {fw}", "ok")
-            if "2.0" in str(fw) and os.path.isfile(ICON_CACHE_PATH) and not getattr(self, "_icon_pushed", False):
-                with config_lock:
-                    show_ic = bool(config.get("home", {}).get("widgets", {}).get("cat", False))
-                if show_ic:
-                    self._icon_pushed = True
-                    def _push_ic():
-                        time.sleep(0.4)
+            if ("2.0" in str(fw) or "2.1" in str(fw)) and not getattr(self, "_icon_pushed", False):
+                self._icon_pushed = True
+                def _push_assets():
+                    time.sleep(0.4)
+                    with config_lock:
+                        show_ic = bool(config.get("home", {}).get("widgets", {}).get("cat", False))
+                        apps_snap = [(i, a.get("enabled", False), a.get("color", "#5865F2")) for i, a in enumerate(config.get("apps", [])[:6])]
+                    if show_ic and os.path.isfile(ICON_CACHE_PATH):
                         try:
                             with open(ICON_CACHE_PATH, "rb") as fp:
                                 self.push_custom_icon(fp.read())
                         except Exception:
                             pass
-                    threading.Thread(target=_push_ic, daemon=True).start()
+                    if "2.1" in str(fw):
+                        for i, en, col in apps_snap:
+                            if en and has_app_logo(i):
+                                self.push_app_logo(i, col)
+                threading.Thread(target=_push_assets, daemon=True).start()
         elif t == "calok":
             add_log(f"🎯 Đã lưu cân chỉnh cảm ứng: X({msg.get('x0')}..{msg.get('x1')}), Y({msg.get('y0')}..{msg.get('y1')})", "ok")
         elif t == "tch":
@@ -1514,6 +1851,89 @@ def api_icon_clear():
     bridge.clear_custom_icon()
     return jsonify({"ok": True, "hasIcon": False, "iconVer": icon_version})
 
+@app.route("/api/app-logo/<int:idx>.png")
+def api_app_logo_png(idx: int):
+    if 0 <= idx < 6:
+        lp = get_app_logo_path(idx)
+        if os.path.isfile(lp):
+            with open(lp, "rb") as f:
+                return Response(f.read(), mimetype="image/png", headers={"Cache-Control": "no-store"})
+    return ("Not found", 404)
+
+@app.route("/api/app-logo/<int:idx>/upload", methods=["POST"])
+def api_app_logo_upload(idx: int):
+    if not (0 <= idx < 6):
+        return jsonify({"ok": False, "message": "Invalid slot"})
+    if not HAS_PIL:
+        return jsonify({"ok": False, "message": "Pillow missing"})
+    if "file" not in request.files:
+        return jsonify({"ok": False, "message": "No image file"})
+    try:
+        raw = request.files["file"].read()
+        png_bytes = normalize_app_logo_png(raw)
+        if not png_bytes:
+            return jsonify({"ok": False, "message": "Invalid image"})
+        os.makedirs(APP_LOGOS_DIR, exist_ok=True)
+        with open(get_app_logo_path(idx), "wb") as fp:
+            fp.write(png_bytes)
+        app_logo_versions[idx] = int(time.time())
+        with config_lock:
+            config["apps"][idx]["logoCleared"] = False
+            tile_col = config["apps"][idx].get("color", "#5865F2")
+            aname = config["apps"][idx].get("name", f"Slot {idx + 1}")
+            save_config(config)
+        if bridge.connected:
+            threading.Thread(target=bridge.push_app_logo, args=(idx, tile_col), daemon=True).start()
+        add_log(f"🖼️ Đã lưu Logo tùy chỉnh cho {aname}!", "ok")
+        return jsonify({"ok": True, "hasLogo": True, "ver": app_logo_versions[idx]})
+    except Exception as e:
+        add_log(f"Lỗi tải Logo App #{idx + 1}: {e}", "err")
+        return jsonify({"ok": False, "message": str(e)})
+
+@app.route("/api/app-logo/<int:idx>/auto", methods=["POST"])
+def api_app_logo_auto(idx: int):
+    if not (0 <= idx < 6):
+        return jsonify({"ok": False, "message": "Invalid slot"})
+    data = request.json or {}
+    with config_lock:
+        base_obj = dict(config["apps"][idx]) if idx < len(config.get("apps", [])) else {}
+    app_obj = dict(base_obj)
+    for k in ("name", "targetProcess", "launchCmd", "color"):
+        if k in data and data[k] is not None:
+            app_obj[k] = data[k]
+    png_bytes = extract_app_logo_png(app_obj)
+    if not png_bytes:
+        return jsonify({"ok": False, "message": f"Không tìm thấy logo tự động cho '{app_obj.get('name', '')}'"})
+    os.makedirs(APP_LOGOS_DIR, exist_ok=True)
+    with open(get_app_logo_path(idx), "wb") as fp:
+        fp.write(png_bytes)
+    app_logo_versions[idx] = int(time.time())
+    with config_lock:
+        config["apps"][idx]["logoCleared"] = False
+        tile_col = app_obj.get("color", "#5865F2")
+        save_config(config)
+    if bridge.connected:
+        threading.Thread(target=bridge.push_app_logo, args=(idx, tile_col), daemon=True).start()
+    add_log(f"✨ Đã tự động trích xuất Logo từ Windows shortcut cho {app_obj.get('name', f'Slot {idx + 1}')}!", "ok")
+    return jsonify({"ok": True, "hasLogo": True, "ver": app_logo_versions[idx]})
+
+@app.route("/api/app-logo/<int:idx>/clear", methods=["POST"])
+def api_app_logo_clear(idx: int):
+    if not (0 <= idx < 6):
+        return jsonify({"ok": False, "message": "Invalid slot"})
+    lp = get_app_logo_path(idx)
+    if os.path.isfile(lp):
+        try:
+            os.remove(lp)
+        except Exception:
+            pass
+    app_logo_versions[idx] = int(time.time())
+    with config_lock:
+        config["apps"][idx]["logoCleared"] = True
+        save_config(config)
+    bridge.clear_app_logo(idx)
+    return jsonify({"ok": True, "hasLogo": False, "ver": app_logo_versions[idx]})
+
 def build_we_static_jpeg(path: str):
     """Extract 1 crisp frame (even from animated GIF) & downscale to 1280x720 JPEG in RAM -> 0% browser CPU/GPU."""
     if not path or not os.path.isfile(path) or not HAS_PIL:
@@ -1652,6 +2072,8 @@ def api_status():
         "we": {"kind": we_cache.get("kind", "image"), "title": we_cache.get("title", "")},
         "hasIcon": os.path.isfile(ICON_CACHE_PATH),
         "iconVer": icon_version,
+        "appLogos": [has_app_logo(i) for i in range(6)],
+        "appLogoVers": list(app_logo_versions),
         "startup": get_startup_enabled(),
         "githubUrl": GITHUB_URL,
         "logs": list(event_logs)[:25]

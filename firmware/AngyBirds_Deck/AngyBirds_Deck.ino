@@ -108,6 +108,9 @@ File bgFile;
 bool iconEnabled = false;
 bool icReceiving = false;
 File icFile;
+bool alReceiving = false;
+int alIdx = -1;
+File alFile;
 
 String serialBuf = "";
 
@@ -235,7 +238,7 @@ void setBtn(int a, int b, bool en, const char* lbl, const char* sub, const char*
 }
 
 void initDefaults() {
-  homeCfg.theme     = 0;     // Warm Cream
+  homeCfg.theme     = 2;     // Midnight Neon (Dark Purple default)
   homeCfg.idleSec   = 30;    // 30s auto-return to Home Monitor
   homeCfg.mask      = 0x7F;  // All 7 widgets visible
   homeCfg.rotation  = 1;     // Landscape
@@ -598,12 +601,13 @@ void drawAppTile(int idx, bool pressed) {
   AppSlot &a = apps[idx];
 
   if (!a.enabled) {
-    uint16_t emptyBg = tft.color565(22, 30, 46);
-    uint16_t emptyBd = hasWallpaper() ? tft.color565(125, 211, 252) : tft.color565(51, 65, 85);
+    bool isPurple = (homeCfg.theme == 2);
+    uint16_t emptyBg = isPurple ? tft.color565(29, 24, 46) : tft.color565(22, 30, 46);
+    uint16_t emptyBd = hasWallpaper() ? tft.color565(192, 132, 252) : (isPurple ? tft.color565(76, 29, 149) : tft.color565(51, 65, 85));
     if (!hasWallpaper()) tft.fillRoundRect(x, y, w, h, 10, emptyBg);
     tft.drawRoundRect(x, y, w, h, 10, emptyBd);
     tft.setTextDatum(MC_DATUM);
-    if (hasWallpaper()) tft.setTextColor(TFT_WHITE); else tft.setTextColor(tft.color565(100, 116, 139), emptyBg);
+    if (hasWallpaper()) tft.setTextColor(TFT_WHITE); else tft.setTextColor(isPurple ? tft.color565(167, 139, 250) : tft.color565(100, 116, 139), emptyBg);
     tft.drawString("+", x + w / 2, y + h / 2 - 10, 4);
     tft.drawString("Empty", x + w / 2, y + h / 2 + 20, 2);
     return;
@@ -614,22 +618,30 @@ void drawAppTile(int idx, bool pressed) {
   tft.fillRoundRect(x, y, w, h, 10, fill);
   tft.drawRoundRect(x, y, w, h, 10, TFT_WHITE);
 
-  // Badge circle
-  uint16_t badgeBg = pressed ? a.color : tft.color565(15, 23, 42);
-  tft.fillCircle(x + w / 2, y + 32, 20, badgeBg);
-  tft.setTextDatum(MC_DATUM);
-  tft.setTextColor(TFT_WHITE, badgeBg);
-  tft.drawString(a.icon, x + w / 2, y + 33, 2);
+  // Draw real App Logo JPEG (44x44) from SPIFFS if available, else fallback to circle badge
+  char logoPath[16];
+  snprintf(logoPath, sizeof(logoPath), "/app%d.jpg", idx);
+  if (!pressed && spiffsReady && SPIFFS.exists(logoPath)) {
+    TJpgDec.drawFsJpg(x + (w - 44) / 2, y + 10, logoPath);
+  } else {
+    uint16_t badgeBg = pressed ? a.color : tft.color565(20, 16, 36);
+    tft.fillCircle(x + w / 2, y + 32, 20, badgeBg);
+    tft.setTextDatum(MC_DATUM);
+    tft.setTextColor(TFT_WHITE, badgeBg);
+    tft.drawString(a.icon, x + w / 2, y + 33, 2);
+  }
 
   // App Name
+  tft.setTextDatum(MC_DATUM);
   tft.setTextColor(fg, fill);
   tft.drawString(a.name, x + w / 2, y + 72, 2);
 }
 
 void drawAppsScreen() {
   homeStaticDrawn = false;
-  uint16_t bg = tft.color565(15, 23, 42);
-  uint16_t topBg = tft.color565(30, 41, 59);
+  bool isPurple = (homeCfg.theme == 2);
+  uint16_t bg    = isPurple ? tft.color565(18, 16, 27) : tft.color565(15, 23, 42);
+  uint16_t topBg = isPurple ? tft.color565(33, 28, 50) : tft.color565(30, 41, 59);
   drawBgOrColor(bg);
   tft.fillRect(0, 0, 320, 38, topBg);
 
@@ -643,7 +655,7 @@ void drawAppsScreen() {
   tft.drawString(homeCfg.title, 26, 19, 2);
 
   // HOME button (taller & easier to tap)
-  uint16_t homeBtn = tft.color565(14, 165, 233);
+  uint16_t homeBtn = isPurple ? tft.color565(147, 51, 234) : tft.color565(14, 165, 233);
   tft.fillRoundRect(238, 4, 78, 30, 7, homeBtn);
   tft.setTextDatum(MC_DATUM);
   tft.setTextColor(TFT_WHITE, homeBtn);
@@ -691,13 +703,14 @@ void drawActionTile(int appIdx, int btnIdx, bool pressed) {
 
 void drawActionsScreen() {
   homeStaticDrawn = false;
-  uint16_t bg = tft.color565(15, 23, 42);
+  bool isPurple = (homeCfg.theme == 2);
+  uint16_t bg = isPurple ? tft.color565(18, 16, 27) : tft.color565(15, 23, 42);
   uint16_t hdr = apps[activeApp].color;
   drawBgOrColor(bg);
   tft.fillRect(0, 0, 320, 38, hdr);
 
   // BACK button (taller & easier to tap)
-  uint16_t backBg = tft.color565(15, 23, 42);
+  uint16_t backBg = isPurple ? tft.color565(20, 16, 36) : tft.color565(15, 23, 42);
   tft.fillRoundRect(4, 4, 78, 30, 7, backBg);
   tft.setTextDatum(MC_DATUM);
   tft.setTextColor(TFT_WHITE, backBg);
@@ -742,12 +755,12 @@ void processSerialLine(const String &line) {
   const char* type = doc["t"] | "";
 
   if (strcmp(type, "ping") == 0) {
-    Serial.println("{\"t\":\"pong\",\"fw\":\"AngyBirds-2.0\"}");
+    Serial.println("{\"t\":\"pong\",\"fw\":\"AngyBirds-2.1\"}");
     return;
   }
 
   if (strcmp(type, "sys") == 0) {
-    if (bgReceiving || icReceiving) return;
+    if (bgReceiving || icReceiving || alReceiving) return;
     stats.cpuPct   = doc["cp"] | stats.cpuPct;
     stats.cpuTemp  = doc["ct"] | stats.cpuTemp;
     stats.cpuPower = doc["cw"] | stats.cpuPower;
@@ -939,6 +952,55 @@ void processSerialLine(const String &line) {
     Serial.println("{\"t\":\"ack\",\"what\":\"icclr\"}");
     return;
   }
+
+  // ---- Per-App Logo JPEG Upload (/app0.jpg .. /app5.jpg, 44x44) ----
+  if (strcmp(type, "alstart") == 0) {
+    int i = doc["i"] | -1;
+    if (spiffsReady && i >= 0 && i < NUM_APPS) {
+      if (alFile) alFile.close();
+      char path[16];
+      snprintf(path, sizeof(path), "/app%d.jpg", i);
+      alFile = SPIFFS.open(path, FILE_WRITE);
+      alReceiving = (bool)alFile;
+      alIdx = i;
+    }
+    Serial.println("{\"t\":\"ack\",\"what\":\"alstart\"}");
+    return;
+  }
+
+  if (strcmp(type, "alc") == 0) {
+    if (alReceiving && alFile) {
+      const char* d = doc["d"] | "";
+      uint8_t raw[360];
+      size_t n = b64Decode(d, raw, sizeof(raw));
+      if (n > 0) alFile.write(raw, n);
+    }
+    return;
+  }
+
+  if (strcmp(type, "alend") == 0) {
+    if (alFile) alFile.close();
+    alReceiving = false;
+    if (calStep == 0 && curScreen == SCREEN_APPS && alIdx >= 0 && alIdx < NUM_APPS) {
+      drawAppTile(alIdx, false);
+    }
+    Serial.printf("{\"t\":\"ack\",\"what\":\"alend\",\"i\":%d}\n", alIdx);
+    alIdx = -1;
+    return;
+  }
+
+  if (strcmp(type, "alclr") == 0) {
+    int i = doc["i"] | -1;
+    if (i >= 0 && i < NUM_APPS) {
+      if (alFile && alIdx == i) { alFile.close(); alReceiving = false; alIdx = -1; }
+      char path[16];
+      snprintf(path, sizeof(path), "/app%d.jpg", i);
+      if (spiffsReady && SPIFFS.exists(path)) SPIFFS.remove(path);
+      if (calStep == 0 && curScreen == SCREEN_APPS) drawAppTile(i, false);
+    }
+    Serial.printf("{\"t\":\"ack\",\"what\":\"alclr\",\"i\":%d}\n", i);
+    return;
+  }
 }
 
 // ---------------- Touch Handling ----------------
@@ -1021,7 +1083,7 @@ void setup() {
 
   lastActivityMs = millis();
   switchScreen(SCREEN_APPS);
-  Serial.println("{\"t\":\"ready\",\"fw\":\"AngyBirds-2.0\"}");
+  Serial.println("{\"t\":\"ready\",\"fw\":\"AngyBirds-2.1\"}");
 }
 
 void loop() {

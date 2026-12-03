@@ -72,6 +72,8 @@
    - Chọn 1 trong 6 ô ứng dụng (**Discord**, **Brave**, **VS Code** và **3 ô trống**).
    - **Tự động mở App khi bấm trên ESP32:** Khi chạm vào ô **Discord / Brave / VS Code** (hoặc bất kỳ app nào bạn thêm) trên ESP32, Windows sẽ tự động bật cửa sổ đang mở hoặc khởi chạy app đó ngay lập tức!
    - **Thêm bất kỳ ứng dụng / trang web / file nào:** Bấm **`📦 Chọn App đã cài`** (quét toàn bộ ứng dụng Windows & Microsoft Store — Spotify, Steam, Chrome, Zalo, Calculator...), bấm **`📂 Duyệt file...`** để chọn file `.exe`/`.lnk`/`.bat` bất kỳ, hoặc dán link web `https://...` vào ô Đường dẫn mở App → bấm **`💾 Lưu & Đồng bộ ESP32`**.
+   - **Logo ứng dụng thật (hiển thị cả trên ESP32 & Web App):** Có sẵn logo chính thức cho **Discord, Brave, VS Code**; hỗ trợ **`✨ Tự lấy Logo`** trực tiếp từ icon shortcut Windows / Store / web và **`🖼️ Thêm Logo`** tùy chỉnh bất kỳ.
+   - **Theme mặc định Tím Đen (Midnight Neon):** Đồng bộ toàn bộ giao diện Web App và màn hình ESP32.
    - *Riêng nút **Cam** (`Ctrl+Alt+C`) trong Discord:* Vào **Discord → Settings → Keybinds → Toggle Camera** → bấm **Record Keybind** → chạm thẳng nút **Cam** trên ESP32.
 4. **Tab Màn hình chính (Home 30s):**
    - Đổi **4 Theme màu** (*Warm Cream, Cyber Dark, Midnight Neon, Matcha Mint*) — đồng bộ tức thì xuống ESP32.
@@ -89,6 +91,8 @@
    - Pick any of the 6 app slots (**Discord**, **Brave**, **VS Code**, plus **3 empty slots**).
    - **Auto-Open on ESP32 Tap:** Tapping **Discord / Brave / VS Code** (or any custom app you add) on the ESP32 automatically focuses its open window or launches the app on Windows!
    - **Add Any App, File, or Website:** Click **`📦 Pick Installed App`** (auto-scans all Windows desktop & Microsoft Store apps — Spotify, Steam, Chrome, Calculator, etc.), click **`📂 Browse...`** for any `.exe`/`.lnk`/file, or paste any `https://...` URL → click **`💾 Save & Sync ESP32`**.
+   - **Real App Logos (on both ESP32 & Web App):** Official logos bundled for **Discord, Brave, VS Code**, plus **`✨ Auto Logo`** (extracts directly from Windows shortcut / `.exe` / Store / URL icons) and custom **`🖼️ Add Logo`** upload.
+   - **Default Dark Purple Theme (Midnight Neon):** Unified dark-purple aesthetic across the Web App and ESP32 screens.
    - *For Discord **Cam** (`Ctrl+Alt+C`):* Go to **Discord → Settings → Keybinds → Toggle Camera** → click **Record Keybind** → tap **Cam** on the ESP32.
 4. **Home Monitor Tab (30s Idle):**
    - Switch between **4 instant-sync color themes** (*Warm Cream, Cyber Dark, Midnight Neon, Matcha Mint*).
