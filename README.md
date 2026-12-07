@@ -83,6 +83,7 @@
 6. **Công tắc tiện ích:**
    - **`🚀 Tự chạy ngầm cùng Windows`:** Bật để tự khởi động âm thầm mỗi khi mở máy.
    - **`🌙 Tự tắt đèn màn hình khi PC tắt`:** Tự tắt đèn nền màn hình ESP32 sau 60s (tùy chỉnh được) khi PC tắt nguồn/ngủ — chạm màn hình hoặc mở lại PC là tự sáng lại ngay!
+   - **`🌐 Wi-Fi & Wake PC từ xa (Mới ở v2.4)`:** Cắm ESP32 vào cổng USB luôn cấp nguồn sau mainboard để bật PC từ xa bằng iPhone/Android qua **4G (`ntfy.sh` + iOS Shortcuts 1 chạm / Siri)** hoặc **Web nội bộ (`http://angybirds.local`)**, kèm nút **`WAKE`** trực tiếp trên màn hình cảm ứng CYD khi PC đang tắt.
    - **`🌌 Đồng bộ Wallpaper Engine (only for strong computers)`:** Lấy hình nền động `Monitor0` của Wallpaper Engine làm nền kính mờ cho Web App *(chỉ khuyên dùng cho máy mạnh)*.
 
 #### 🇬🇧 English
@@ -103,6 +104,7 @@
 6. **Utility Switches:**
    - **`🚀 Auto-Start with Windows`:** Starts silently in the background on Windows boot.
    - **`🌙 Auto-Sleep Screen when PC is Off`:** Automatically turns off the ESP32 LCD backlight after 60s (configurable) when the PC shuts down or sleeps — tap the screen or boot the PC to wake instantly!
+   - **`🌐 Wi-Fi & Remote Wake-on-LAN (New in v2.4)`:** Keep ESP32 plugged into a rear motherboard Always-On USB port to wake your Desktop PC remotely from iPhone/Android over **4G (`ntfy.sh` + 1-tap iOS Shortcuts / Siri)** or **Local LAN Web (`http://angybirds.local`)**, plus an on-screen CYD **`WAKE`** button when the PC is off.
    - **`🌌 Sync Wallpaper Engine (only for strong computers)`:** Mirrors active Wallpaper Engine `Monitor0` as a live glass Web App background *(not yet fully optimized — strong PCs only)*.
 
 ---
@@ -115,13 +117,15 @@ esp32-setup/
 ├── index.html                        # Bilingual GitHub Pages landing site
 ├── firmware/
 │   ├── AngyBirds_Deck/
-│   │   └── AngyBirds_Deck.ino        # ESP32 CYD 2.8" Arduino firmware (AngyBirds-2.0)
+│   │   └── AngyBirds_Deck.ino        # ESP32 CYD 2.8" Arduino firmware (AngyBirds-2.4)
 │   ├── TFT_eSPI_User_Setup.h         # Pre-configured CYD 2-USB ST7789 pinout
 │   └── build/                        # Pre-compiled .bin firmware images
 ├── webapp/
-│   ├── server.py                     # Python Flask + Serial Bridge + Telemetry + Auto-Crop
+│   ├── server.py                     # Python Flask + Serial Bridge + Telemetry + WoL API
 │   ├── index.html                    # Bilingual (VI/EN) Web App Studio UI
 │   └── config.json                   # Default 6x6 deck & Home Monitor configuration
+├── PROJECT_CONTEXT.md                # Full technical handoff & architecture context
+├── SESSION_LOG.md                    # Detailed Desktop PC development & verification log
 ├── requirements.txt                  # Python dependencies (for running from source)
 └── Start_AngyBirds_WebApp.bat        # Run from Python source on Windows
 ```

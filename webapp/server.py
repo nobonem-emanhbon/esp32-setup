@@ -17,7 +17,9 @@ import logging
 import mimetypes
 import os
 import re
+import secrets
 import shlex
+import socket
 import shutil
 import subprocess
 import sys
@@ -188,18 +190,85 @@ DEFAULT_CONFIG = {
             "enabled": False, "name": "Slot 6", "icon": "+", "color": "#334155", "targetProcess": "", "launchCmd": "", "autoOpen": True,
             "btns": [{"enabled": False, "label": f"Key {i+1}", "sub": "", "color": "#1E293B", "toggleable": False, "actionType": "hotkey", "value": ""} for i in range(6)]
         }
-    ]
+    ],
+    "wol": {
+        "wifiEnabled": False,
+        "ssid": "",
+        "password": "",
+        "mac": "",
+        "host": "angybirds",
+        "lanWebEnabled": True,
+        "ntfyEnabled": True,
+        "ntfyTopic": "",
+        "ntfyPin": "",
+        "ntfyStatusTopic": ""
+    }
 }
+
+def _ensure_wol_defaults(cfg: dict):
+    if "wol" not in cfg or not isinstance(cfg["wol"], dict):
+        cfg["wol"] = json.loads(json.dumps(DEFAULT_CONFIG["wol"]))
+    else:
+        for k, v in DEFAULT_CONFIG["wol"].items():
+            cfg["wol"].setdefault(k, v)
+    return cfg
 
 def load_config():
     if os.path.exists(CONFIG_PATH):
         try:
             with open(CONFIG_PATH, "r", encoding="utf-8") as f:
-                return json.load(f)
+                return _ensure_wol_defaults(json.load(f))
         except Exception:
             pass
     save_config(DEFAULT_CONFIG)
     return json.loads(json.dumps(DEFAULT_CONFIG))
+
+def detect_pc_lan_mac():
+    """Auto-detect physical Ethernet MAC & IPv4 of this Windows PC (skips VPN/virtual adapters)."""
+    skip_words = ("loopback", "radmin", "virtual", "vethernet", "vmware", "virtualbox", "tailscale", "wireguard", "hamachi", "bluetooth", "zerotier", "wsl", "hyper-v")
+    stats = psutil.net_if_stats()
+    addrs = psutil.net_if_addrs()
+    candidates = []
+    for name, addr_list in addrs.items():
+        low = name.lower()
+        if any(w in low for w in skip_words):
+            continue
+        st = stats.get(name)
+        is_up = bool(st and st.isup)
+        mac = ""
+        ipv4 = ""
+        for a in addr_list:
+            fam = getattr(a.family, "name", str(a.family))
+            if fam in ("AF_LINK", "AF_PACKET") or a.family == getattr(psutil, "AF_LINK", -1):
+                if a.address and len(a.address.replace("-", "").replace(":", "")) == 12:
+                    mac = a.address.replace("-", ":").upper()
+            elif a.family == socket.AF_INET and a.address and not a.address.startswith("127."):
+                ipv4 = a.address
+        if mac:
+            prio = 0
+            if "ethernet" in low or "lan" in low:
+                prio -= 20
+            if is_up:
+                prio -= 10
+            if ipv4:
+                prio -= 5
+            candidates.append((prio, name, mac, ipv4, is_up))
+    candidates.sort(key=lambda x: x[0])
+    if candidates:
+        _, name, mac, ipv4, is_up = candidates[0]
+        return {"ok": True, "iface": name, "mac": mac, "ip": ipv4, "up": is_up}
+    return {"ok": False, "iface": "", "mac": "", "ip": "", "up": False}
+
+def generate_wol_secrets():
+    alphabet = "abcdefghjkmnpqrstuvwxyz23456789"
+    rand1 = "".join(secrets.choice(alphabet) for _ in range(12))
+    rand2 = "".join(secrets.choice(alphabet) for _ in range(12))
+    pin = "".join(secrets.choice("0123456789") for _ in range(4))
+    return {
+        "ntfyTopic": f"angy-wake-{rand1}",
+        "ntfyPin": pin,
+        "ntfyStatusTopic": f"angy-stat-{rand2}"
+    }
 
 def save_config(cfg):
     with open(CONFIG_PATH, "w", encoding="utf-8") as f:
@@ -1358,6 +1427,7 @@ class SerialBridge:
         self.fw_version = ""
         self.esp_screen = 1
         self.esp_app = 0
+        self.net_status = {"en": 0, "con": 0, "ip": "", "rssi": 0, "host": "angybirds.local", "lan": 1, "ntfy": 1, "ncon": 0, "mac": ""}
         self.bg_busy = False
         self.user_disconnected = False
         self.running = True
@@ -1514,6 +1584,9 @@ class SerialBridge:
         for i, a in enumerate(cfg.get("apps", [])[:6]):
             if a.get("enabled") and has_app_logo(i):
                 self.push_app_logo(i, a.get("color", "#5865F2"), show=False)
+        # Also sync Wi-Fi / Wake-on-LAN config when present on firmware 2.4+
+        if isinstance(cfg.get("wol"), dict) and ("2.4" in (self.fw_version or "")):
+            self.sync_wol_config(cfg["wol"])
         return True
 
     def push_wallpaper(self, jpeg_bytes: bytes):
@@ -1552,7 +1625,7 @@ class SerialBridge:
                 ack_s = self.send_and_wait_ack({"t": "icstart", "sz": len(jpeg_bytes)}, "icstart", timeout=2.0)
                 if ack_s is None:
                     time.sleep(0.25)
-                use_chunk_ack = any(v in (self.fw_version or "") for v in ("2.2", "2.3"))
+                use_chunk_ack = any(v in (self.fw_version or "") for v in ("2.2", "2.3", "2.4"))
                 chunk_size = 180
                 for i in range(0, len(jpeg_bytes), chunk_size):
                     chunk = jpeg_bytes[i:i + chunk_size]
@@ -1598,7 +1671,7 @@ class SerialBridge:
                 if ack_s is None:
                     add_log(f"⚠️ ESP32 không phản hồi alstart cho App #{idx + 1} (kiểm tra đã nạp firmware 2.2 chưa)", "warn")
                     return False
-                use_chunk_ack = any(v in (self.fw_version or "") for v in ("2.2", "2.3"))
+                use_chunk_ack = any(v in (self.fw_version or "") for v in ("2.2", "2.3", "2.4"))
                 chunk_size = 180
                 for pos in range(0, len(jpeg_bytes), chunk_size):
                     chunk = jpeg_bytes[pos:pos + chunk_size]
@@ -1627,6 +1700,41 @@ class SerialBridge:
                 self.send_and_wait_ack({"t": "alclr", "i": idx}, "alclr", timeout=1.5)
             add_log(f"🗑️ Đã xóa Logo App #{idx + 1} trên ESP32.", "info")
         return True
+
+    def sync_wol_config(self, wol: dict):
+        if not self.connected:
+            return False
+        with self.transfer_lock:
+            payload = {
+                "t": "net",
+                "en": 1 if wol.get("wifiEnabled") else 0,
+                "lan": 1 if wol.get("lanWebEnabled", True) else 0,
+                "ntfy": 1 if wol.get("ntfyEnabled", True) else 0,
+                "ss": str(wol.get("ssid") or "")[:35],
+                "pw": str(wol.get("password") or "")[:67],
+                "mac": str(wol.get("mac") or "").replace("-", ":").upper()[:19],
+                "ho": re.sub(r"[^a-zA-Z0-9-]", "", str(wol.get("host") or "angybirds"))[:23] or "angybirds",
+                "tp": str(wol.get("ntfyTopic") or "").strip()[:47],
+                "pin": str(wol.get("ntfyPin") or "").strip()[:15],
+                "stp": str(wol.get("ntfyStatusTopic") or "").strip()[:47],
+            }
+            ack = self.send_and_wait_ack(payload, "net", timeout=2.0)
+            if ack is not None:
+                add_log("🌐 Đã lưu & đồng bộ cấu hình Wi-Fi / Wake-on-LAN xuống ESP32 Flash!", "ok")
+                return True
+            add_log("⚠️ ESP32 chưa phản hồi lệnh Wi-Fi/WoL (cần firmware AngyBirds-2.4)", "warn")
+            return False
+
+    def trigger_wol_test(self):
+        if not self.connected:
+            return False, "Chưa kết nối cổng COM ESP32!"
+        with self.transfer_lock:
+            ack = self.send_and_wait_ack({"t": "wol"}, "wol", timeout=2.0)
+        if isinstance(ack, dict) and ack.get("ok"):
+            add_log("⚡ ESP32 đã bắn thử gói Wake-on-LAN Magic Packet thành công!", "ok")
+            return True, "Magic Packet sent!"
+        add_log("⚠️ ESP32 không gửi được Magic Packet (kiểm tra ESP32 đã kết nối Wi-Fi và đúng MAC chưa)", "warn")
+        return False, "ESP32 Wi-Fi not connected or invalid MAC"
 
     def _read_loop(self):
         while self.running:
@@ -1672,11 +1780,28 @@ class SerialBridge:
                 if self._ack_expected and what == self._ack_expected:
                     self._ack_payload = msg
                     self._ack_event.set()
+        elif t == "netst":
+            self.net_status = {
+                "en": int(msg.get("en", 0)),
+                "con": int(msg.get("con", 0)),
+                "ip": str(msg.get("ip", "")),
+                "rssi": int(msg.get("rssi", 0)),
+                "host": str(msg.get("host", "angybirds.local")),
+                "lan": int(msg.get("lan", 1)),
+                "ntfy": int(msg.get("ntfy", 1)),
+                "ncon": int(msg.get("ncon", 0)),
+                "mac": str(msg.get("mac", "")),
+            }
+        elif t == "wol":
+            src = msg.get("src", "remote")
+            add_log(f"⚡ ESP32 đã bắn Wake-on-LAN Magic Packet (nguồn: {src})!", "ok")
         elif t in ("ready", "pong"):
             fw = str(msg.get("fw", "OK"))
             self.fw_version = fw
             add_log(f"ESP32 phản hồi: {fw}", "ok")
-            if any(v in fw for v in ("2.0", "2.1", "2.2", "2.3")) and not getattr(self, "_icon_pushed", False):
+            if "2.4" in fw:
+                self.send_json({"t": "netget"})
+            if any(v in fw for v in ("2.0", "2.1", "2.2", "2.3", "2.4")) and not getattr(self, "_icon_pushed", False):
                 self._icon_pushed = True
                 def _push_assets():
                     time.sleep(0.4)
@@ -1689,7 +1814,7 @@ class SerialBridge:
                                 self.push_custom_icon(fp.read(), show=False)
                         except Exception:
                             pass
-                    if any(v in fw for v in ("2.1", "2.2", "2.3")):
+                    if any(v in fw for v in ("2.1", "2.2", "2.3", "2.4")):
                         for i, en, col in apps_snap:
                             if en and has_app_logo(i):
                                 self.push_app_logo(i, col, show=False)
@@ -1731,8 +1856,8 @@ def api_config():
     global config
     if request.method == "GET":
         with config_lock:
-            return jsonify(config)
-    data = request.json
+            return jsonify(_ensure_wol_defaults(config))
+    data = _ensure_wol_defaults(request.json or {})
     with config_lock:
         config = data
         save_config(config)
@@ -1740,6 +1865,42 @@ def api_config():
     if bridge.connected:
         synced = bridge.sync_full_config(config)
     return jsonify({"ok": True, "synced": synced})
+
+@app.route("/api/wol/detect-mac")
+def api_wol_detect_mac():
+    return jsonify(detect_pc_lan_mac())
+
+@app.route("/api/wol/generate", methods=["POST"])
+def api_wol_generate():
+    sec = generate_wol_secrets()
+    return jsonify({"ok": True, **sec})
+
+@app.route("/api/wol/save", methods=["POST"])
+def api_wol_save():
+    data = request.json or {}
+    with config_lock:
+        _ensure_wol_defaults(config)
+        for k in DEFAULT_CONFIG["wol"].keys():
+            if k in data:
+                config["wol"][k] = data[k]
+        save_config(config)
+        wol_copy = dict(config["wol"])
+    synced = False
+    if bridge.connected:
+        synced = bridge.sync_wol_config(wol_copy)
+    return jsonify({"ok": True, "synced": synced, "wol": wol_copy, "netStatus": bridge.net_status})
+
+@app.route("/api/wol/test", methods=["POST"])
+def api_wol_test():
+    ok, msg = bridge.trigger_wol_test()
+    return jsonify({"ok": ok, "message": msg})
+
+@app.route("/api/wol/refresh", methods=["POST"])
+def api_wol_refresh():
+    if bridge.connected:
+        bridge.send_json({"t": "netget"})
+        time.sleep(0.2)
+    return jsonify({"ok": bridge.connected, "netStatus": bridge.net_status})
 
 @app.route("/api/home", methods=["POST"])
 def api_home():
@@ -2137,6 +2298,7 @@ def api_status():
         "fwVersion": bridge.fw_version,
         "espScreen": bridge.esp_screen,
         "espApp": bridge.esp_app,
+        "netStatus": bridge.net_status,
         "stats": st,
         "mic": get_mic_status(),
         "syncBg": sync_bg,

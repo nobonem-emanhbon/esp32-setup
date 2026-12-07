@@ -434,6 +434,7 @@
     <div class="tabs">
       <button id="tabBtnApps" class="active" onclick="showTab('apps')">🎮 Ứng dụng &amp; Phím tắt (6×6)</button>
       <button id="tabBtnHome" onclick="showTab('home')">🖥️ Màn hình chính (Home 30s)</button>
+      <button id="tabBtnWol" onclick="showTab('wol')">🌐 Wi-Fi &amp; Wake PC</button>
       <button id="tabBtnLogs" onclick="showTab('logs')">📜 Nhật ký &amp; Gợi ý Discord</button>
     </div>
 
@@ -562,7 +563,97 @@
       </div>
     </div>
 
-    <!-- TAB 3: LOGS & GUIDE -->
+    <!-- TAB 3: WI-FI & WAKE-ON-LAN -->
+    <div id="tabWol" style="display:none;">
+      <div class="switch-row" style="margin-top:0;margin-bottom:12px;">
+        <div>
+          <div id="lblWolEnable" style="font-size:13.5px;font-weight:700;">🌐 Bật Wi-Fi &amp; Wake-on-LAN trên ESP32</div>
+          <small id="lblWolSub" style="color:var(--muted);font-size:11px;">ESP32 giữ Wi-Fi 2.4 GHz để bật PC từ xa qua iPhone (4G ntfy.sh &amp; Web nội bộ LAN)</small>
+        </div>
+        <label class="switch">
+          <input id="wolWifiEnabled" type="checkbox" onchange="updateWolField('wifiEnabled', this.checked)" />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div id="wolLiveStatus" class="hint" style="margin-top:0;margin-bottom:12px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+        <div id="wolStatusText" style="font-size:12.5px;line-height:1.5;">📡 ESP32 Wi-Fi: Chưa kết nối</div>
+        <button id="btnWolRefresh" class="btn-ghost" style="padding:5px 9px;font-size:11.5px;" onclick="refreshWolStatus()">↻ Cập nhật</button>
+      </div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label id="lblWolSsid">Tên Wi-Fi 2.4 GHz (SSID)</label>
+          <input id="wolSsid" maxlength="35" placeholder="VD: MyHomeWiFi" oninput="updateWolField('ssid', this.value)" />
+        </div>
+        <div class="field">
+          <label id="lblWolPass">Mật khẩu Wi-Fi</label>
+          <div class="row-inline">
+            <input id="wolPass" type="password" maxlength="67" placeholder="••••••••" oninput="updateWolField('password', this.value)" />
+            <button type="button" class="btn-ghost" style="padding:7px 9px;flex-shrink:0;" onclick="const p=document.getElementById('wolPass');p.type=(p.type==='password'?'text':'password')">👁</button>
+          </div>
+        </div>
+        <div class="field">
+          <label id="lblWolMac">Địa chỉ MAC Card LAN của PC cần bật</label>
+          <div class="row-inline">
+            <input id="wolMac" maxlength="19" placeholder="9C:6B:00:F1:5B:DE" oninput="updateWolField('mac', this.value)" />
+            <button id="btnDetectMac" type="button" class="btn-primary" style="padding:7px 9px;white-space:nowrap;flex-shrink:0;" onclick="detectPcMac()">🔍 Tự lấy MAC</button>
+          </div>
+        </div>
+        <div class="field">
+          <label id="lblWolHost">Tên miền Web nội bộ LAN (.local)</label>
+          <div class="row-inline">
+            <input id="wolHost" maxlength="23" placeholder="angybirds" oninput="updateWolField('host', this.value)" />
+            <label style="display:flex;align-items:center;gap:4px;font-size:11.5px;white-space:nowrap;cursor:pointer;">
+              <input id="wolLanEnabled" type="checkbox" style="width:15px;height:15px;accent-color:var(--accent);" onchange="updateWolField('lanWebEnabled', this.checked)" />
+              <span id="lblWolLanOn">Bật LAN</span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div class="app-launch-bar" style="margin-bottom:12px;">
+        <div class="app-launch-top">
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;cursor:pointer;color:#e2e8f0;">
+            <input id="wolNtfyEnabled" type="checkbox" style="width:16px;height:16px;accent-color:var(--accent);" onchange="updateWolField('ntfyEnabled', this.checked)" />
+            <span id="lblWolNtfy">📱 Bật điều khiển 4G từ xa qua ntfy.sh (iOS Shortcuts 1 chạm)</span>
+          </label>
+          <button id="btnGenWol" type="button" class="btn-primary" style="padding:5px 10px;font-size:12px;" onclick="generateWolSecrets()">🎲 Tạo kênh bí mật &amp; PIN</button>
+        </div>
+        <div class="form-grid" style="margin-bottom:0;">
+          <div class="field">
+            <label id="lblWolTopic">Kênh lệnh Wake bí mật (ntfy.sh)</label>
+            <div class="row-inline">
+              <input id="wolTopic" maxlength="47" placeholder="angy-wake-xxxxxxxxxxxx" oninput="updateWolField('ntfyTopic', this.value)" />
+              <button type="button" class="btn-ghost" style="padding:6px 8px;flex-shrink:0;" onclick="copyText('https://ntfy.sh/' + (cfg.wol.ntfyTopic || ''))" title="Copy URL">📋 URL</button>
+            </div>
+          </div>
+          <div class="field">
+            <label id="lblWolPin">Mã PIN bảo vệ (dùng chung 4G &amp; Web LAN)</label>
+            <div class="row-inline">
+              <input id="wolPin" maxlength="15" placeholder="VD: 7391" oninput="updateWolField('ntfyPin', this.value)" />
+              <button type="button" class="btn-ghost" style="padding:6px 8px;flex-shrink:0;" onclick="copyText(cfg.wol.ntfyPin || '')" title="Copy PIN">📋</button>
+            </div>
+          </div>
+        </div>
+        <div class="field" style="gap:3px;">
+          <label id="lblWolStatTopic">Kênh báo ngược lên iPhone khi PC bật xong (tùy chọn — theo dõi trong app ntfy)</label>
+          <div class="row-inline">
+            <input id="wolStatTopic" maxlength="47" placeholder="angy-stat-xxxxxxxxxxxx (để trống = tắt)" oninput="updateWolField('ntfyStatusTopic', this.value)" />
+            <button type="button" class="btn-ghost" style="padding:6px 8px;flex-shrink:0;" onclick="copyText(cfg.wol.ntfyStatusTopic || '')" title="Copy">📋</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+        <button id="btnSaveWol" class="btn-primary" onclick="saveWolConfig()">💾 Lưu &amp; Đẩy Wi-Fi / WoL xuống ESP32</button>
+        <button id="btnTestWol" class="btn-ok" onclick="testWolPacket()">⚡ Bắn thử Wake-on-LAN</button>
+      </div>
+
+      <div id="wolPhoneGuide" class="hint" style="margin-top:0;"></div>
+    </div>
+
+    <!-- TAB 4: LOGS & GUIDE -->
     <div id="tabLogs" style="display:none;">
       <div id="lblLogHeader" style="font-size:13px;font-weight:700;margin-bottom:8px;">Nhật ký hoạt động trực tiếp:</div>
       <div class="log-box" id="logBox"></div>
@@ -679,6 +770,7 @@ const I18N = {
     arduinoTip: "<b>💡 Mẹo khi nạp code trên Arduino IDE:</b><br/>Trước khi bấm <b>Upload</b> trong Arduino IDE, hãy bấm <b>Ngắt kết nối</b> ở góc trên để giải phóng cổng <code>COM</code>. Nạp xong bấm <b>Kết nối ESP32</b> lại là chạy ngay!",
     tabApps: "🎮 Ứng dụng & Phím tắt (6×6)",
     tabHome: "🖥️ Màn hình chính (Home 30s)",
+    tabWol: "🌐 Wi-Fi & Wake PC",
     tabLogs: "📜 Nhật ký & Gợi ý Discord",
     slotEnable: "Bật ô này",
     optOn: "Bật",
@@ -761,7 +853,26 @@ const I18N = {
     toastCal: "🎯 Chạm dấu + TRÊN-TRÁI, rồi chạm dấu + DƯỚI-PHẢI trên ESP32!",
     toastStartupOn: "🚀 Đã bật tự chạy ngầm cùng Windows!",
     toastStartupOff: "Đã tắt tự khởi động cùng Windows.",
-    fwOutdated: (fw) => `⚠️ <b>ESP32 đang chạy firmware cũ (${fw}):</b> Logo 6 App & xác nhận đổi ảnh cần nạp file <code>firmware/AngyBirds_Deck/AngyBirds_Deck.ino</code> (bản <b>AngyBirds-2.2</b>) <b>1 lần duy nhất</b> để hiển thị lên màn hình ESP32.`
+    wolEnable: "🌐 Bật Wi-Fi & Wake-on-LAN trên ESP32",
+    wolSub: "ESP32 giữ Wi-Fi 2.4 GHz để bật PC từ xa qua iPhone (4G ntfy.sh & Web nội bộ LAN)",
+    wolRefresh: "↻ Cập nhật",
+    wolSsid: "Tên Wi-Fi 2.4 GHz (SSID)",
+    wolPass: "Mật khẩu Wi-Fi",
+    wolMac: "Địa chỉ MAC Card LAN của PC cần bật",
+    wolDetectMac: "🔍 Tự lấy MAC",
+    wolHost: "Tên miền Web nội bộ LAN (.local)",
+    wolLanOn: "Bật LAN",
+    wolNtfy: "📱 Bật điều khiển 4G từ xa qua ntfy.sh (iOS Shortcuts 1 chạm)",
+    wolGen: "🎲 Tạo kênh bí mật & PIN",
+    wolTopic: "Kênh lệnh Wake bí mật (ntfy.sh)",
+    wolPin: "Mã PIN bảo vệ (dùng chung 4G & Web LAN)",
+    wolStatTopic: "Kênh báo ngược lên iPhone khi PC bật xong (tùy chọn — theo dõi trong app ntfy)",
+    wolSaveBtn: "💾 Lưu & Đẩy Wi-Fi / WoL xuống ESP32",
+    wolTestBtn: "⚡ Bắn thử Wake-on-LAN",
+    toastWolSaved: "✅ Đã lưu & đồng bộ Wi-Fi / Wake-on-LAN xuống ESP32!",
+    toastWolSavedOnly: "💾 Đã lưu cấu hình Wi-Fi / WoL (kết nối ESP32 bản 2.4 để đồng bộ)",
+    toastCopied: "📋 Đã copy vào bộ nhớ tạm!",
+    fwOutdated: (fw) => `⚠️ <b>ESP32 đang chạy firmware cũ (${fw}):</b> Logo 6 App & xác nhận đổi ảnh cần nạp file <code>firmware/AngyBirds_Deck/AngyBirds_Deck.ino</code> (bản <b>AngyBirds-2.4</b>) <b>1 lần duy nhất</b> để hiển thị lên màn hình ESP32.`
   },
   en: {
     langBtn: "🇬🇧 EN",
@@ -823,6 +934,7 @@ const I18N = {
     arduinoTip: "<b>💡 Arduino IDE Upload Tip:</b><br/>Before clicking <b>Upload</b> in Arduino IDE, click <b>Disconnect</b> above to release the <code>COM</code> port. Reconnect right after uploading!",
     tabApps: "🎮 Apps & Shortcuts (6×6)",
     tabHome: "🖥️ Home Monitor (30s Idle)",
+    tabWol: "🌐 Wi-Fi & Wake PC",
     tabLogs: "📜 Activity Log & Discord Guide",
     slotEnable: "Enable Slot",
     optOn: "Enabled",
@@ -905,7 +1017,26 @@ const I18N = {
     toastCal: "🎯 Tap TOP-LEFT + then BOTTOM-RIGHT + on ESP32 screen!",
     toastStartupOn: "🚀 Auto-Start with Windows enabled!",
     toastStartupOff: "Auto-Start with Windows disabled.",
-    fwOutdated: (fw) => `⚠️ <b>ESP32 is running older firmware (${fw}):</b> App Logos & verified icon uploads require a <b>1-time flash</b> of <code>firmware/AngyBirds_Deck/AngyBirds_Deck.ino</code> (<b>AngyBirds-2.2</b>).`
+    wolEnable: "🌐 Enable ESP32 Wi-Fi & Wake-on-LAN",
+    wolSub: "ESP32 stays on 2.4 GHz Wi-Fi so you can wake your PC from iPhone (4G ntfy.sh & Local LAN Web)",
+    wolRefresh: "↻ Refresh",
+    wolSsid: "2.4 GHz Wi-Fi Name (SSID)",
+    wolPass: "Wi-Fi Password",
+    wolMac: "Target PC Ethernet MAC Address",
+    wolDetectMac: "🔍 Auto-Detect MAC",
+    wolHost: "Local LAN Hostname (.local)",
+    wolLanOn: "LAN Web",
+    wolNtfy: "📱 Enable 4G Remote Wake via ntfy.sh (1-tap iOS Shortcuts)",
+    wolGen: "🎲 Generate Secret Topic & PIN",
+    wolTopic: "Secret Wake Topic (ntfy.sh)",
+    wolPin: "Security PIN (used for both 4G & LAN Web)",
+    wolStatTopic: "Optional Status Push Topic (subscribe in ntfy app for PC Online alerts)",
+    wolSaveBtn: "💾 Save & Sync Wi-Fi / WoL to ESP32",
+    wolTestBtn: "⚡ Test Wake-on-LAN",
+    toastWolSaved: "✅ Saved & synced Wi-Fi / Wake-on-LAN to ESP32 Flash!",
+    toastWolSavedOnly: "💾 Saved Wi-Fi / WoL config (connect ESP32 fw 2.4 to sync)",
+    toastCopied: "📋 Copied to clipboard!",
+    fwOutdated: (fw) => `⚠️ <b>ESP32 is running older firmware (${fw}):</b> App Logos, Wi-Fi WoL & verified icon uploads require a <b>1-time flash</b> of <code>firmware/AngyBirds_Deck/AngyBirds_Deck.ino</code> (<b>AngyBirds-2.4</b>).`
   }
 };
 
@@ -958,7 +1089,24 @@ function applyLang() {
   setHtml("arduinoTip", T("arduinoTip"));
   set("tabBtnApps", T("tabApps"));
   set("tabBtnHome", T("tabHome"));
+  set("tabBtnWol", T("tabWol"));
   set("tabBtnLogs", T("tabLogs"));
+  set("lblWolEnable", T("wolEnable"));
+  set("lblWolSub", T("wolSub"));
+  set("btnWolRefresh", T("wolRefresh"));
+  set("lblWolSsid", T("wolSsid"));
+  set("lblWolPass", T("wolPass"));
+  set("lblWolMac", T("wolMac"));
+  set("btnDetectMac", T("wolDetectMac"));
+  set("lblWolHost", T("wolHost"));
+  set("lblWolLanOn", T("wolLanOn"));
+  set("lblWolNtfy", T("wolNtfy"));
+  set("btnGenWol", T("wolGen"));
+  set("lblWolTopic", T("wolTopic"));
+  set("lblWolPin", T("wolPin"));
+  set("lblWolStatTopic", T("wolStatTopic"));
+  set("btnSaveWol", T("wolSaveBtn"));
+  set("btnTestWol", T("wolTestBtn"));
   set("lblSlotEnable", T("slotEnable"));
   set("optOn", T("optOn"));
   set("optOff", T("optOff"));
@@ -1099,6 +1247,7 @@ async function init() {
   if (typeof st.hasIcon === "boolean") { hasCustomIcon = st.hasIcon; iconVer = st.iconVer || iconVer; }
   if (Array.isArray(st.appLogos)) appLogos = st.appLogos;
   if (Array.isArray(st.appLogoVers)) appLogoVers = st.appLogoVers;
+  if (st.netStatus) espNetStatus = st.netStatus;
   updateFwBanner(st.fwVersion || "");
   if (cfg.home.syncBg) applyWallpaperEngineBg(true, weMeta, bgVer);
   renderAll();
@@ -1238,11 +1387,12 @@ async function toggleSyncBg(enabled) {
 }
 
 function showTab(name) {
-  ["apps", "home", "logs"].forEach(t => {
+  ["apps", "home", "wol", "logs"].forEach(t => {
     document.getElementById("tab" + t[0].toUpperCase() + t.slice(1)).style.display = (t === name) ? "" : "none";
     document.getElementById("tabBtn" + t[0].toUpperCase() + t.slice(1)).classList.toggle("active", t === name);
   });
   if (name === "home") setPreviewMode(0);
+  if (name === "wol") { renderWolEditor(); refreshWolStatus(); }
 }
 
 function setPreviewMode(m) {
@@ -1506,10 +1656,144 @@ async function testOpenApp() {
   if (!res.ok) toast("⚠️ " + (res.message || "Could not open app"));
 }
 
+let espNetStatus = { en: 0, con: 0, ip: "", rssi: 0, host: "angybirds.local", lan: 1, ntfy: 1, ncon: 0, mac: "" };
+
+function ensureWolObj() {
+  if (!cfg.wol) {
+    cfg.wol = { wifiEnabled: false, ssid: "", password: "", mac: "", host: "angybirds", lanWebEnabled: true, ntfyEnabled: true, ntfyTopic: "", ntfyPin: "", ntfyStatusTopic: "" };
+  }
+  return cfg.wol;
+}
+
+async function copyText(str) {
+  if (!str) return;
+  try {
+    await navigator.clipboard.writeText(str);
+    toast(T("toastCopied"));
+  } catch (e) {
+    const ta = document.createElement("textarea");
+    ta.value = str;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    ta.remove();
+    toast(T("toastCopied"));
+  }
+}
+
+function updateWolField(k, v) {
+  const w = ensureWolObj();
+  w[k] = v;
+  renderWolPhoneGuide();
+}
+
+function renderWolEditor() {
+  if (!cfg) return;
+  const w = ensureWolObj();
+  document.getElementById("wolWifiEnabled").checked = !!w.wifiEnabled;
+  document.getElementById("wolSsid").value = w.ssid || "";
+  document.getElementById("wolPass").value = w.password || "";
+  document.getElementById("wolMac").value = w.mac || "";
+  document.getElementById("wolHost").value = w.host || "angybirds";
+  document.getElementById("wolLanEnabled").checked = (w.lanWebEnabled !== false);
+  document.getElementById("wolNtfyEnabled").checked = (w.ntfyEnabled !== false);
+  document.getElementById("wolTopic").value = w.ntfyTopic || "";
+  document.getElementById("wolPin").value = w.ntfyPin || "";
+  document.getElementById("wolStatTopic").value = w.ntfyStatusTopic || "";
+  renderWolStatus();
+  renderWolPhoneGuide();
+}
+
+function renderWolStatus() {
+  const el = document.getElementById("wolStatusText");
+  if (!el) return;
+  const ns = espNetStatus || {};
+  if (!connected) {
+    el.innerHTML = lang === "vi" ? "📡 <b>ESP32:</b> Chưa kết nối USB COM" : "📡 <b>ESP32:</b> USB COM disconnected";
+    return;
+  }
+  if (!ns.en) {
+    el.innerHTML = lang === "vi" ? "📡 <b>ESP32 Wi-Fi:</b> Đang tắt (bật công tắc ở trên rồi bấm Lưu & Đẩy)" : "📡 <b>ESP32 Wi-Fi:</b> Disabled (toggle on above & click Save)";
+    return;
+  }
+  if (ns.con && ns.ip) {
+    const lanUrl = `http://${ns.host || "angybirds.local"}`;
+    const ipUrl = `http://${ns.ip}`;
+    const ntfyTxt = ns.ntfy ? (ns.ncon ? "🟢 ntfy.sh Connected" : "🟡 ntfy.sh Connecting...") : "⚪ ntfy.sh Off";
+    el.innerHTML = `🟢 <b>Wi-Fi OK:</b> <a href="${ipUrl}" target="_blank" style="color:#38bdf8">${ipUrl}</a> (${ns.rssi} dBm) &nbsp;|&nbsp; 🌐 <a href="${lanUrl}" target="_blank" style="color:#c084fc">${lanUrl}</a> &nbsp;|&nbsp; ${ntfyTxt}`;
+  } else {
+    el.innerHTML = lang === "vi" ? "🟡 <b>ESP32 Wi-Fi:</b> Đang kết nối vào Wi-Fi 2.4 GHz..." : "🟡 <b>ESP32 Wi-Fi:</b> Connecting to 2.4 GHz Wi-Fi...";
+  }
+}
+
+function renderWolPhoneGuide() {
+  const el = document.getElementById("wolPhoneGuide");
+  if (!el || !cfg) return;
+  const w = ensureWolObj();
+  const topic = w.ntfyTopic || "<your-secret-topic>";
+  const pin = w.ntfyPin || "<PIN>";
+  const host = (w.host || "angybirds") + ".local";
+  const url = `https://ntfy.sh/${topic}`;
+  if (lang === "en") {
+    el.innerHTML = `<b>📱 Quick iPhone Setup (iOS Shortcuts — 1-Tap &amp; Siri):</b><br/>
+      1. <b>4G Remote:</b> Open <b>Shortcuts</b> → <code>+</code> → Add <b>Get Contents of URL</b> → URL: <code>${url}</code> → Method: <b>POST</b> → Request Body: <b>JSON</b> → Add Text field <code>pin</code> = <code>${pin}</code> → Add to Home Screen.<br/>
+      2. <b>Home LAN Web:</b> On home Wi-Fi, open Safari → <code>http://${host}</code> (or ESP32 IP above) → Share → <b>Add to Home Screen</b>.`;
+  } else {
+    el.innerHTML = `<b>📱 Hướng dẫn nhanh cho iPhone (Phím tắt 1 chạm &amp; Siri):</b><br/>
+      1. <b>Bật từ xa qua 4G:</b> Mở app <b>Phím tắt (Shortcuts)</b> → <code>+</code> → thêm <b>Lấy nội dung của URL</b> → URL: <code>${url}</code> → Phương thức: <b>POST</b> → Nội dung yêu cầu: <b>JSON</b> → Thêm trường văn bản <code>pin</code> = <code>${pin}</code> → Thêm vào Màn hình chính.<br/>
+      2. <b>Dùng trong Wi-Fi nhà:</b> Mở Safari vào <code>http://${host}</code> (hoặc IP ESP32 ở trên) → Chia sẻ → <b>Thêm vào MH chính</b>.`;
+  }
+}
+
+async function detectPcMac() {
+  const res = await api("/api/wol/detect-mac");
+  if (res.ok && res.mac) {
+    ensureWolObj().mac = res.mac;
+    renderWolEditor();
+    toast(`✅ ${res.iface}: ${res.mac}`);
+  } else {
+    toast("⚠️ Could not auto-detect Ethernet MAC");
+  }
+}
+
+async function generateWolSecrets() {
+  const res = await api("/api/wol/generate", "POST");
+  if (res.ok) {
+    const w = ensureWolObj();
+    w.ntfyTopic = res.ntfyTopic;
+    w.ntfyPin = res.ntfyPin;
+    w.ntfyStatusTopic = res.ntfyStatusTopic;
+    renderWolEditor();
+    toast("🎲 Generated new secret topic & PIN!");
+  }
+}
+
+async function saveWolConfig() {
+  const w = ensureWolObj();
+  const res = await api("/api/wol/save", "POST", w);
+  if (res.netStatus) espNetStatus = res.netStatus;
+  renderWolStatus();
+  toast(res.synced ? T("toastWolSaved") : T("toastWolSavedOnly"));
+}
+
+async function testWolPacket() {
+  const res = await api("/api/wol/test", "POST");
+  toast(res.ok ? "⚡ Magic Packet sent!" : ("⚠️ " + (res.message || "Error")));
+}
+
+async function refreshWolStatus() {
+  const res = await api("/api/wol/refresh", "POST");
+  if (res.netStatus) {
+    espNetStatus = res.netStatus;
+    renderWolStatus();
+  }
+}
+
 function renderAll() {
   renderAppSelector();
   renderAppEditor();
   renderHomeEditor();
+  renderWolEditor();
   renderPreview();
 }
 
@@ -1765,6 +2049,10 @@ async function pollStatus() {
     liveStats = data.stats;
     setConnUI(data.connected, data.port);
     updateFwBanner(data.fwVersion || "");
+    if (data.netStatus) {
+      espNetStatus = data.netStatus;
+      renderWolStatus();
+    }
     if (typeof data.startup === "boolean") {
       document.getElementById("startupSwitch").checked = data.startup;
     }

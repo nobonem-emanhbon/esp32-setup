@@ -19,6 +19,12 @@
 #include <XPT2046_Touchscreen.h>
 #include <ArduinoJson.h>
 #include <Preferences.h>
+#include <WiFi.h>
+#include <WiFiUdp.h>
+#include <WebServer.h>
+#include <ESPmDNS.h>
+#include <WiFiClientSecure.h>
+#include <HTTPClient.h>
 
 // ---------------- CYD 2.8" Touch SPI Pins ----------------
 #define XPT2046_IRQ   36
@@ -86,10 +92,24 @@ struct TouchCal {
   int16_t y1;
 };
 
+struct NetConfig {
+  bool wifiEnabled;
+  bool lanWebEnabled;
+  bool ntfyEnabled;
+  char ssid[36];
+  char pass[68];
+  char mac[20];
+  char host[24];
+  char ntfyTopic[48];
+  char ntfyPin[16];
+  char ntfyStatusTopic[48];
+};
+
 AppSlot apps[NUM_APPS];
 HomeConfig homeCfg;
 SysStats stats;
 TouchCal touchCal = { 300, 3800, 820, 3780 };
+NetConfig netCfg;
 uint8_t calStep = 0; // 0=normal, 1=tap top-left (20,20), 2=tap bottom-right (300,220)
 int16_t calRx1 = 0, calRy1 = 0;
 
@@ -116,6 +136,24 @@ bool alReceiving = false;
 int alIdx = -1;
 size_t alBytes = 0;
 File alFile;
+
+// ---------------- Wi-Fi / WoL / Local Web / ntfy.sh State ----------------
+WebServer lanServer(80);
+WiFiUDP wolUdp;
+bool lanServerStarted = false;
+bool mdnsStarted = false;
+bool wifiEverConnected = false;
+unsigned long lastWifiAttemptMs = 0;
+unsigned long lastNetStatusPushMs = 0;
+unsigned long lastWakeSentMs = 0;
+bool prevPcOnline = true;
+volatile bool pendingRemoteWake = false;
+volatile bool pendingOnlineNotify = false;
+volatile bool pendingWakeAckNotify = false;
+volatile bool ntfyConnected = false;
+volatile uint32_t netCfgRevision = 1;
+TaskHandle_t ntfyTaskHandle = NULL;
+char lastNtfyId[24] = "";
 
 String serialBuf = "";
 
@@ -361,6 +399,407 @@ void saveAutoSleepToFlash() {
   prefs.putBool("asleep", autoSleepEnabled);
   prefs.putUShort("ssec", sleepSec);
   prefs.end();
+}
+
+void initNetDefaults() {
+  memset(&netCfg, 0, sizeof(NetConfig));
+  netCfg.wifiEnabled = false;
+  netCfg.lanWebEnabled = true;
+  netCfg.ntfyEnabled = true;
+  strcpy(netCfg.host, "angybirds");
+}
+
+void saveNetConfigToFlash() {
+  prefs.begin("angynet", false);
+  prefs.putBytes("cfg", &netCfg, sizeof(NetConfig));
+  prefs.putUChar("ver", 1);
+  prefs.end();
+}
+
+void loadNetConfigFromFlash() {
+  initNetDefaults();
+  prefs.begin("angynet", true);
+  if (prefs.getUChar("ver", 0) == 1 && prefs.getBytesLength("cfg") == sizeof(NetConfig)) {
+    prefs.getBytes("cfg", &netCfg, sizeof(NetConfig));
+  }
+  prefs.end();
+  if (strlen(netCfg.host) == 0) strcpy(netCfg.host, "angybirds");
+}
+
+bool isPcOnline() {
+  return stats.valid && (millis() - lastSysRxMs < 12000UL);
+}
+
+bool parseMacBytes(const char* macStr, uint8_t out[6]) {
+  if (!macStr) return false;
+  int idx = 0;
+  int hi = -1;
+  for (const char* p = macStr; *p && idx < 6; p++) {
+    int v = -1;
+    if (*p >= '0' && *p <= '9') v = *p - '0';
+    else if (*p >= 'a' && *p <= 'f') v = *p - 'a' + 10;
+    else if (*p >= 'A' && *p <= 'F') v = *p - 'A' + 10;
+    if (v < 0) continue;
+    if (hi < 0) hi = v;
+    else {
+      out[idx++] = (uint8_t)((hi << 4) | v);
+      hi = -1;
+    }
+  }
+  return idx == 6;
+}
+
+bool sendWakeOnLan() {
+  if (WiFi.status() != WL_CONNECTED) return false;
+  uint8_t mac[6];
+  if (!parseMacBytes(netCfg.mac, mac)) return false;
+
+  uint8_t pkt[102];
+  for (int i = 0; i < 6; i++) pkt[i] = 0xFF;
+  for (int i = 0; i < 16; i++) memcpy(pkt + 6 + i * 6, mac, 6);
+
+  IPAddress ip = WiFi.localIP();
+  IPAddress mask = WiFi.subnetMask();
+  IPAddress bcast(
+    (ip[0] & mask[0]) | (~mask[0]),
+    (ip[1] & mask[1]) | (~mask[1]),
+    (ip[2] & mask[2]) | (~mask[2]),
+    (ip[3] & mask[3]) | (~mask[3])
+  );
+  IPAddress globalBcast(255, 255, 255, 255);
+
+  for (int rep = 0; rep < 3; rep++) {
+    wolUdp.beginPacket(bcast, 9);
+    wolUdp.write(pkt, sizeof(pkt));
+    wolUdp.endPacket();
+
+    wolUdp.beginPacket(bcast, 7);
+    wolUdp.write(pkt, sizeof(pkt));
+    wolUdp.endPacket();
+
+    wolUdp.beginPacket(globalBcast, 9);
+    wolUdp.write(pkt, sizeof(pkt));
+    wolUdp.endPacket();
+    delay(35);
+  }
+  lastWakeSentMs = millis();
+  return true;
+}
+
+bool checkWakePin(const String &provided) {
+  if (strlen(netCfg.ntfyPin) == 0) return true;
+  String expected(netCfg.ntfyPin);
+  expected.trim();
+  String p = provided;
+  p.trim();
+  if (p == expected) return true;
+  if (p == ("wake:" + expected) || p == ("wake " + expected)) return true;
+  if (p.startsWith("{")) {
+    JsonDocument d;
+    if (!deserializeJson(d, p)) {
+      const char* jp = d["pin"] | "";
+      if (strlen(jp) > 0 && expected == String(jp)) return true;
+    }
+  }
+  return false;
+}
+
+void sendNetStatusSerial() {
+  bool con = (WiFi.status() == WL_CONNECTED);
+  String ipStr = con ? WiFi.localIP().toString() : "";
+  int rssi = con ? WiFi.RSSI() : 0;
+  Serial.printf(
+    "{\"t\":\"netst\",\"en\":%d,\"con\":%d,\"ip\":\"%s\",\"rssi\":%d,\"host\":\"%s.local\",\"lan\":%d,\"ntfy\":%d,\"ncon\":%d,\"mac\":\"%s\"}\n",
+    netCfg.wifiEnabled ? 1 : 0,
+    con ? 1 : 0,
+    ipStr.c_str(),
+    rssi,
+    netCfg.host,
+    netCfg.lanWebEnabled ? 1 : 0,
+    netCfg.ntfyEnabled ? 1 : 0,
+    ntfyConnected ? 1 : 0,
+    netCfg.mac
+  );
+}
+
+static const char LAN_HTML[] PROGMEM = R"ABHTML(<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#0e0b18">
+<title>Angy Birds Remote</title>
+<style>
+*{box-sizing:border-box;font-family:-apple-system,Segoe UI,sans-serif}
+body{margin:0;min-height:100vh;background:#0e0b18;color:#faf5ff;display:flex;align-items:center;justify-content:center;padding:18px}
+.box{width:100%;max-width:380px;background:#171226;border:1px solid #4c1d95;border-radius:20px;padding:22px;box-shadow:0 18px 48px rgba(0,0,0,.55)}
+.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+.ttl{font-size:18px;font-weight:800;letter-spacing:.3px}
+.pill{font-size:12px;font-weight:700;padding:5px 11px;border-radius:99px;background:#221a38;border:1px solid #3d2c63}
+.pill.on{color:#4ade80;border-color:#22c55e}
+.pill.off{color:#fbbf24;border-color:#f59e0b}
+.meta{background:#221a38;border:1px solid #3d2c63;border-radius:12px;padding:11px 13px;font-size:12.5px;color:#c4b5fd;line-height:1.6;margin-bottom:14px}
+input{width:100%;padding:12px 14px;border-radius:12px;border:1px solid #4c1d95;background:#12101b;color:#fff;font-size:15px;margin-bottom:12px;outline:none}
+.btn{width:100%;padding:15px;border:0;border-radius:14px;font-size:16px;font-weight:800;color:#fff;cursor:pointer;margin-bottom:10px}
+.wake{background:linear-gradient(135deg,#9333ea,#ec4899)}
+.sub{background:#221a38;border:1px solid #4c1d95;font-size:13.5px;padding:11px}
+.msg{min-height:22px;text-align:center;font-size:13px;color:#e9d5ff;margin-top:4px}
+</style></head><body><div class="box">
+<div class="top"><div class="ttl">Angy Birds Remote</div><div id="st" class="pill off">...</div></div>
+<div id="meta" class="meta">Loading...</div>
+<input id="pin" type="password" inputmode="numeric" placeholder="PIN (neu co / if set)" autocomplete="off">
+<button class="btn wake" onclick="doWake()">WAKE PC</button>
+<button class="btn sub" onclick="toggleBl()">Screen On / Off</button>
+<div id="msg" class="msg"></div>
+</div><script>
+const p=document.getElementById('pin');p.value=localStorage.getItem('ab_pin')||'';
+let blOn=true;
+async function poll(){try{const r=await fetch('/api/status').then(x=>x.json());
+const st=document.getElementById('st');st.textContent=r.pcOnline?'PC ONLINE':'PC OFF';
+st.className='pill '+(r.pcOnline?'on':'off');blOn=!r.asleep;
+document.getElementById('meta').innerHTML='<b>MAC:</b> '+(r.mac||'-')+'<br><b>ESP32:</b> '+r.ip+' ('+r.rssi+' dBm)<br><b>Host:</b> http://'+r.host;
+}catch(e){}}
+async function doWake(){localStorage.setItem('ab_pin',p.value);const m=document.getElementById('msg');m.textContent='Sending...';
+try{const r=await fetch('/api/wake',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:p.value})}).then(x=>x.json());
+m.textContent=r.ok?'Magic Packet sent!':'Error: '+(r.msg||'Denied');}catch(e){m.textContent='Network error';}}
+async function toggleBl(){localStorage.setItem('ab_pin',p.value);
+try{const r=await fetch('/api/bl',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:p.value,on:blOn?0:1})}).then(x=>x.json());
+if(r.ok){blOn=!blOn;document.getElementById('msg').textContent=blOn?'Screen ON':'Screen OFF';}
+else document.getElementById('msg').textContent='Error: '+(r.msg||'Denied');}catch(e){}}
+poll();setInterval(poll,3000);
+</script></body></html>)ABHTML";
+
+void handleLanRoot() {
+  lanServer.send_P(200, "text/html; charset=utf-8", LAN_HTML);
+}
+
+void handleLanStatus() {
+  char buf[260];
+  snprintf(buf, sizeof(buf),
+    "{\"pcOnline\":%s,\"mac\":\"%s\",\"ip\":\"%s\",\"host\":\"%s.local\",\"rssi\":%d,\"asleep\":%s,\"fw\":\"AngyBirds-2.4\"}",
+    isPcOnline() ? "true" : "false",
+    netCfg.mac,
+    WiFi.localIP().toString().c_str(),
+    netCfg.host,
+    WiFi.RSSI(),
+    screenAsleep ? "true" : "false"
+  );
+  lanServer.send(200, "application/json", buf);
+}
+
+void handleLanWake() {
+  String body = lanServer.arg("plain");
+  String pinArg = lanServer.hasArg("pin") ? lanServer.arg("pin") : body;
+  if (!checkWakePin(pinArg)) {
+    lanServer.send(403, "application/json", "{\"ok\":false,\"msg\":\"Invalid PIN\"}");
+    return;
+  }
+  bool ok = sendWakeOnLan();
+  if (ok) {
+    Serial.println("{\"t\":\"wol\",\"src\":\"lan\"}");
+    lanServer.send(200, "application/json", "{\"ok\":true,\"msg\":\"Magic Packet sent\"}");
+  } else {
+    lanServer.send(500, "application/json", "{\"ok\":false,\"msg\":\"Invalid MAC or WiFi\"}");
+  }
+}
+
+void handleLanBacklight() {
+  String body = lanServer.arg("plain");
+  String pinArg = lanServer.hasArg("pin") ? lanServer.arg("pin") : body;
+  if (!checkWakePin(pinArg)) {
+    lanServer.send(403, "application/json", "{\"ok\":false,\"msg\":\"Invalid PIN\"}");
+    return;
+  }
+  bool on = screenAsleep;
+  if (body.startsWith("{")) {
+    JsonDocument d;
+    if (!deserializeJson(d, body) && !d["on"].isNull()) {
+      on = (d["on"] | 1) != 0;
+    }
+  }
+  if (on) lastActivityMs = millis();
+  setBacklight(on);
+  lanServer.send(200, "application/json", on ? "{\"ok\":true,\"on\":1}" : "{\"ok\":true,\"on\":0}");
+}
+
+void startLanServices() {
+  if (WiFi.status() != WL_CONNECTED) return;
+  if (!lanServerStarted && netCfg.lanWebEnabled) {
+    lanServer.on("/", HTTP_GET, handleLanRoot);
+    lanServer.on("/api/status", HTTP_GET, handleLanStatus);
+    lanServer.on("/api/wake", HTTP_POST, handleLanWake);
+    lanServer.on("/api/bl", HTTP_POST, handleLanBacklight);
+    lanServer.begin();
+    lanServerStarted = true;
+  }
+  if (!mdnsStarted && netCfg.lanWebEnabled && strlen(netCfg.host) > 0) {
+    if (MDNS.begin(netCfg.host)) {
+      MDNS.addService("http", "tcp", 80);
+      mdnsStarted = true;
+    }
+  }
+}
+
+void stopLanServices() {
+  if (lanServerStarted) {
+    lanServer.stop();
+    lanServerStarted = false;
+  }
+  if (mdnsStarted) {
+    MDNS.end();
+    mdnsStarted = false;
+  }
+}
+
+void applyWifiConfig() {
+  netCfgRevision++;
+  ntfyConnected = false;
+  stopLanServices();
+  if (!netCfg.wifiEnabled || strlen(netCfg.ssid) == 0) {
+    WiFi.disconnect(true, false);
+    WiFi.mode(WIFI_OFF);
+    wifiEverConnected = false;
+    return;
+  }
+  WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
+  WiFi.persistent(false);
+  WiFi.setHostname(netCfg.host);
+  WiFi.begin(netCfg.ssid, netCfg.pass);
+  lastWifiAttemptMs = millis();
+}
+
+void postNtfyStatus(const char* topic, const char* title, const char* body) {
+  if (!topic || strlen(topic) < 3 || WiFi.status() != WL_CONNECTED) return;
+  WiFiClientSecure client;
+  client.setInsecure();
+  client.setTimeout(6);
+  HTTPClient http;
+  String url = String("https://ntfy.sh/") + topic;
+  if (http.begin(client, url)) {
+    http.addHeader("Title", title);
+    http.POST(body);
+    http.end();
+  }
+}
+
+void ntfyWorkerTask(void* param) {
+  (void)param;
+  for (;;) {
+    // Handle one-shot outgoing status notifications first
+    if (pendingWakeAckNotify) {
+      pendingWakeAckNotify = false;
+      if (strlen(netCfg.ntfyStatusTopic) >= 3) {
+        postNtfyStatus(netCfg.ntfyStatusTopic, "Angy Birds Wake-on-LAN", "Da gui lenh bat PC (Magic Packet)!");
+      }
+    }
+    if (pendingOnlineNotify) {
+      pendingOnlineNotify = false;
+      if (strlen(netCfg.ntfyStatusTopic) >= 3) {
+        postNtfyStatus(netCfg.ntfyStatusTopic, "Angy Birds PC Online", "PC da khoi dong xong va san sang!");
+      }
+    }
+
+    if (!netCfg.wifiEnabled || !netCfg.ntfyEnabled || strlen(netCfg.ntfyTopic) < 4 || WiFi.status() != WL_CONNECTED) {
+      ntfyConnected = false;
+      vTaskDelay(pdMS_TO_TICKS(1500));
+      continue;
+    }
+    if (bgReceiving || icReceiving || alReceiving) {
+      vTaskDelay(pdMS_TO_TICKS(500));
+      continue;
+    }
+
+    uint32_t myRev = netCfgRevision;
+    String topic(netCfg.ntfyTopic);
+    WiFiClientSecure client;
+    client.setInsecure();
+    client.setTimeout(10);
+
+    if (!client.connect("ntfy.sh", 443)) {
+      ntfyConnected = false;
+      vTaskDelay(pdMS_TO_TICKS(4000));
+      continue;
+    }
+
+    String path = "/" + topic + "/json";
+    if (strlen(lastNtfyId) > 0) {
+      path += "?since=" + String(lastNtfyId);
+    }
+
+    client.print(String("GET ") + path + " HTTP/1.0\r\n" +
+                 "Host: ntfy.sh\r\n" +
+                 "User-Agent: AngyBirds-ESP32/2.4\r\n\r\n");
+
+    // Skip HTTP response headers
+    bool headersOk = false;
+    unsigned long hdrStart = millis();
+    while (client.connected() && (millis() - hdrStart < 8000)) {
+      if (client.available()) {
+        String h = client.readStringUntil('\n');
+        h.trim();
+        if (h.length() == 0) {
+          headersOk = true;
+          break;
+        }
+      } else {
+        vTaskDelay(pdMS_TO_TICKS(20));
+      }
+    }
+
+    if (!headersOk) {
+      client.stop();
+      ntfyConnected = false;
+      vTaskDelay(pdMS_TO_TICKS(3000));
+      continue;
+    }
+
+    ntfyConnected = true;
+    unsigned long lastRx = millis();
+    String line = "";
+
+    while (client.connected() && myRev == netCfgRevision && WiFi.status() == WL_CONNECTED) {
+      if (pendingWakeAckNotify || pendingOnlineNotify) {
+        // Yield out briefly only if status topic needs to be posted on a separate TLS socket
+        break;
+      }
+      if (bgReceiving || icReceiving || alReceiving) {
+        vTaskDelay(pdMS_TO_TICKS(100));
+        continue;
+      }
+      while (client.available()) {
+        char c = (char)client.read();
+        lastRx = millis();
+        if (c == '\n') {
+          line.trim();
+          if (line.startsWith("{")) {
+            JsonDocument doc;
+            if (!deserializeJson(doc, line)) {
+              const char* ev = doc["event"] | "";
+              if (strcmp(ev, "message") == 0) {
+                const char* mid = doc["id"] | "";
+                const char* msg = doc["message"] | "";
+                if (strlen(mid) > 0 && strcmp(mid, lastNtfyId) != 0) {
+                  strncpy(lastNtfyId, mid, sizeof(lastNtfyId) - 1);
+                  lastNtfyId[sizeof(lastNtfyId) - 1] = '\0';
+                  if (checkWakePin(String(msg))) {
+                    pendingRemoteWake = true;
+                  }
+                }
+              }
+            }
+          }
+          line = "";
+        } else if (c != '\r' && line.length() < 512) {
+          line += c;
+        }
+      }
+      // ntfy sends keepalive every ~45s; reconnect if silent > 75s
+      if (millis() - lastRx > 75000UL) break;
+      vTaskDelay(pdMS_TO_TICKS(40));
+    }
+
+    client.stop();
+    ntfyConnected = false;
+    vTaskDelay(pdMS_TO_TICKS(1000));
+  }
 }
 
 void setBacklight(bool on) {
@@ -672,13 +1111,22 @@ void drawAppsScreen() {
   tft.fillRect(0, 0, 320, 38, topBg);
 
   // Connection dot
-  bool online = (millis() - lastSysRxMs < 5000) && stats.valid;
-  tft.fillCircle(14, 19, 5, online ? TFT_GREEN : TFT_ORANGE);
+  bool online = isPcOnline();
+  tft.fillCircle(14, 19, 5, online ? TFT_GREEN : (WiFi.status() == WL_CONNECTED ? TFT_CYAN : TFT_ORANGE));
 
   // Title
   tft.setTextDatum(ML_DATUM);
   tft.setTextColor(TFT_WHITE, topBg);
   tft.drawString(homeCfg.title, 26, 19, 2);
+
+  // WAKE PC button shown on top bar whenever PC is offline & Wi-Fi + MAC are ready
+  if (!online && netCfg.wifiEnabled && WiFi.status() == WL_CONNECTED && strlen(netCfg.mac) >= 11) {
+    uint16_t wakeBtn = tft.color565(234, 88, 12);
+    tft.fillRoundRect(160, 4, 72, 30, 7, wakeBtn);
+    tft.setTextDatum(MC_DATUM);
+    tft.setTextColor(TFT_WHITE, wakeBtn);
+    tft.drawString("WAKE", 196, 19, 2);
+  }
 
   // HOME button (taller & easier to tap)
   uint16_t homeBtn = isPurple ? tft.color565(147, 51, 234) : tft.color565(14, 165, 233);
@@ -783,7 +1231,63 @@ void processSerialLine(const String &line) {
   if (strcmp(type, "ping") == 0) {
     lastSysRxMs = millis();
     wakeScreenIfAsleep();
-    Serial.println("{\"t\":\"pong\",\"fw\":\"AngyBirds-2.3\"}");
+    Serial.println("{\"t\":\"pong\",\"fw\":\"AngyBirds-2.4\"}");
+    sendNetStatusSerial();
+    return;
+  }
+
+  if (strcmp(type, "netget") == 0) {
+    sendNetStatusSerial();
+    return;
+  }
+
+  if (strcmp(type, "net") == 0) {
+    if (!doc["en"].isNull())   netCfg.wifiEnabled = (doc["en"] | 0) != 0;
+    if (!doc["lan"].isNull())  netCfg.lanWebEnabled = (doc["lan"] | 1) != 0;
+    if (!doc["ntfy"].isNull()) netCfg.ntfyEnabled = (doc["ntfy"] | 1) != 0;
+    if (!doc["ss"].isNull()) {
+      strncpy(netCfg.ssid, doc["ss"] | "", sizeof(netCfg.ssid) - 1);
+      netCfg.ssid[sizeof(netCfg.ssid) - 1] = '\0';
+    }
+    if (!doc["pw"].isNull()) {
+      const char* pw = doc["pw"] | "";
+      if (strcmp(pw, "__KEEP__") != 0) {
+        strncpy(netCfg.pass, pw, sizeof(netCfg.pass) - 1);
+        netCfg.pass[sizeof(netCfg.pass) - 1] = '\0';
+      }
+    }
+    if (!doc["mac"].isNull()) {
+      strncpy(netCfg.mac, doc["mac"] | "", sizeof(netCfg.mac) - 1);
+      netCfg.mac[sizeof(netCfg.mac) - 1] = '\0';
+    }
+    if (!doc["ho"].isNull()) {
+      const char* ho = doc["ho"] | "angybirds";
+      strncpy(netCfg.host, strlen(ho) > 0 ? ho : "angybirds", sizeof(netCfg.host) - 1);
+      netCfg.host[sizeof(netCfg.host) - 1] = '\0';
+    }
+    if (!doc["tp"].isNull()) {
+      strncpy(netCfg.ntfyTopic, doc["tp"] | "", sizeof(netCfg.ntfyTopic) - 1);
+      netCfg.ntfyTopic[sizeof(netCfg.ntfyTopic) - 1] = '\0';
+      lastNtfyId[0] = '\0';
+    }
+    if (!doc["pin"].isNull()) {
+      strncpy(netCfg.ntfyPin, doc["pin"] | "", sizeof(netCfg.ntfyPin) - 1);
+      netCfg.ntfyPin[sizeof(netCfg.ntfyPin) - 1] = '\0';
+    }
+    if (!doc["stp"].isNull()) {
+      strncpy(netCfg.ntfyStatusTopic, doc["stp"] | "", sizeof(netCfg.ntfyStatusTopic) - 1);
+      netCfg.ntfyStatusTopic[sizeof(netCfg.ntfyStatusTopic) - 1] = '\0';
+    }
+    saveNetConfigToFlash();
+    applyWifiConfig();
+    Serial.println("{\"t\":\"ack\",\"what\":\"net\"}");
+    sendNetStatusSerial();
+    return;
+  }
+
+  if (strcmp(type, "wol") == 0) {
+    bool ok = sendWakeOnLan();
+    Serial.printf("{\"t\":\"ack\",\"what\":\"wol\",\"ok\":%d}\n", ok ? 1 : 0);
     return;
   }
 
@@ -1103,6 +1607,18 @@ void handleTouch(int tx, int ty) {
       switchScreen(SCREEN_HOME);
       return;
     }
+    if (curScreen == SCREEN_APPS && !isPcOnline() && netCfg.wifiEnabled && WiFi.status() == WL_CONNECTED && strlen(netCfg.mac) >= 11 && tx >= 155 && tx < 235) {
+      bool ok = sendWakeOnLan();
+      uint16_t fbCol = ok ? TFT_GREEN : TFT_RED;
+      tft.fillRoundRect(160, 4, 72, 30, 7, fbCol);
+      tft.setTextDatum(MC_DATUM);
+      tft.setTextColor(TFT_BLACK, fbCol);
+      tft.drawString(ok ? "SENT!" : "ERR", 196, 19, 2);
+      Serial.printf("{\"t\":\"wol\",\"src\":\"touch\",\"ok\":%d}\n", ok ? 1 : 0);
+      delay(400);
+      drawAppsScreen();
+      return;
+    }
     if (curScreen == SCREEN_ACTIONS && tx <= 95) {
       switchScreen(SCREEN_APPS);
       return;
@@ -1144,6 +1660,7 @@ void setup() {
 
   initDefaults();
   loadConfigFromFlash();
+  loadNetConfigFromFlash();
 
   // Backlight ON
   pinMode(TFT_BL, OUTPUT);
@@ -1165,10 +1682,15 @@ void setup() {
   ts.begin(touchSPI);
   ts.setRotation(homeCfg.rotation);
 
+  // Init Wi-Fi + background ntfy.sh listener on Core 0
+  applyWifiConfig();
+  xTaskCreatePinnedToCore(ntfyWorkerTask, "ntfyTask", 10240, NULL, 1, &ntfyTaskHandle, 0);
+
   lastActivityMs = millis();
   lastSysRxMs = millis();
   switchScreen(SCREEN_APPS);
-  Serial.println("{\"t\":\"ready\",\"fw\":\"AngyBirds-2.3\"}");
+  Serial.println("{\"t\":\"ready\",\"fw\":\"AngyBirds-2.4\"}");
+  sendNetStatusSerial();
 }
 
 void loop() {
@@ -1250,4 +1772,56 @@ void loop() {
       setBacklight(false);
     }
   }
+
+  // 5. Wi-Fi, Local LAN Web Server (angybirds.local), and Remote ntfy.sh Wake Dispatch
+  if (netCfg.wifiEnabled && strlen(netCfg.ssid) > 0) {
+    if (WiFi.status() == WL_CONNECTED) {
+      if (!wifiEverConnected) {
+        wifiEverConnected = true;
+        sendNetStatusSerial();
+        if (curScreen == SCREEN_APPS && !isPcOnline()) drawAppsScreen();
+      }
+      if (netCfg.lanWebEnabled && !lanServerStarted) {
+        startLanServices();
+      }
+      if (lanServerStarted) {
+        lanServer.handleClient();
+      }
+    } else {
+      if (wifiEverConnected) {
+        wifiEverConnected = false;
+        stopLanServices();
+        sendNetStatusSerial();
+      }
+      if (millis() - lastWifiAttemptMs > 15000UL) {
+        lastWifiAttemptMs = millis();
+        WiFi.reconnect();
+      }
+    }
+
+    if (millis() - lastNetStatusPushMs > 10000UL) {
+      lastNetStatusPushMs = millis();
+      sendNetStatusSerial();
+    }
+  }
+
+  if (pendingRemoteWake) {
+    pendingRemoteWake = false;
+    bool ok = sendWakeOnLan();
+    Serial.printf("{\"t\":\"wol\",\"src\":\"ntfy\",\"ok\":%d}\n", ok ? 1 : 0);
+    if (ok) pendingWakeAckNotify = true;
+  }
+
+  // Detect PC coming back online after a Wake-on-LAN trigger -> notify phone if configured
+  bool nowOnline = isPcOnline();
+  if (nowOnline && !prevPcOnline) {
+    if (lastWakeSentMs > 0 && (millis() - lastWakeSentMs < 180000UL)) {
+      pendingOnlineNotify = true;
+      lastWakeSentMs = 0;
+    }
+    if (curScreen == SCREEN_APPS) drawAppsScreen();
+  } else if (!nowOnline && prevPcOnline) {
+    if (curScreen == SCREEN_APPS) drawAppsScreen();
+  }
+  prevPcOnline = nowOnline;
 }

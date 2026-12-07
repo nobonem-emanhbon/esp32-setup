@@ -1,6 +1,11 @@
 __pycache__/
 *.pyc
+config.json
+bg_cache.jpg
+custom_icon.jpg
+app_logos/
 webapp/bg_cache.jpg
 webapp/custom_icon.jpg
+webapp/app_logos/
 .DS_Store
 Thumbs.db
