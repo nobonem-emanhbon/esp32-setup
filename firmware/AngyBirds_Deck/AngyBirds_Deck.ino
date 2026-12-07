@@ -107,9 +107,11 @@ bool bgReceiving = false;
 File bgFile;
 bool iconEnabled = false;
 bool icReceiving = false;
+size_t icBytes = 0;
 File icFile;
 bool alReceiving = false;
 int alIdx = -1;
+size_t alBytes = 0;
 File alFile;
 
 String serialBuf = "";
@@ -755,7 +757,7 @@ void processSerialLine(const String &line) {
   const char* type = doc["t"] | "";
 
   if (strcmp(type, "ping") == 0) {
-    Serial.println("{\"t\":\"pong\",\"fw\":\"AngyBirds-2.1\"}");
+    Serial.println("{\"t\":\"pong\",\"fw\":\"AngyBirds-2.2\"}");
     return;
   }
 
@@ -911,40 +913,56 @@ void processSerialLine(const String &line) {
   }
 
   if (strcmp(type, "icstart") == 0) {
+    icBytes = 0;
     if (spiffsReady) {
       if (icFile) icFile.close();
+      if (SPIFFS.exists("/icon.jpg")) SPIFFS.remove("/icon.jpg");
       icFile = SPIFFS.open("/icon.jpg", FILE_WRITE);
       icReceiving = (bool)icFile;
     }
-    Serial.println("{\"t\":\"ack\",\"what\":\"icstart\"}");
+    Serial.printf("{\"t\":\"ack\",\"what\":\"icstart\",\"ok\":%d}\n", icReceiving ? 1 : 0);
     return;
   }
 
   if (strcmp(type, "icc") == 0) {
+    size_t n = 0;
     if (icReceiving && icFile) {
       const char* d = doc["d"] | "";
       uint8_t raw[360];
-      size_t n = b64Decode(d, raw, sizeof(raw));
-      if (n > 0) icFile.write(raw, n);
+      n = b64Decode(d, raw, sizeof(raw));
+      if (n > 0) icBytes += icFile.write(raw, n);
     }
+    Serial.printf("{\"t\":\"ack\",\"what\":\"icc\",\"n\":%u}\n", (unsigned)n);
     return;
   }
 
   if (strcmp(type, "icend") == 0) {
-    if (icFile) icFile.close();
+    if (icFile) { icFile.flush(); icFile.close(); }
     icReceiving = false;
-    saveIconFlag(true);
-    homeCfg.mask |= (1 << 6);
-    saveConfigToFlash();
+    bool ok = spiffsReady && SPIFFS.exists("/icon.jpg") && icBytes > 0;
+    if (ok) {
+      saveIconFlag(true);
+      homeCfg.mask |= (1 << 6);
+      saveConfigToFlash();
+    }
     homeStaticDrawn = false;
-    if (calStep == 0) switchScreen(curScreen);
-    Serial.println("{\"t\":\"ack\",\"what\":\"icend\"}");
+    bool showNow = (doc["show"] | 0) != 0;
+    if (calStep == 0) {
+      if (showNow) {
+        lastActivityMs = millis();
+        switchScreen(SCREEN_HOME);
+      } else {
+        switchScreen(curScreen);
+      }
+    }
+    Serial.printf("{\"t\":\"ack\",\"what\":\"icend\",\"ok\":%d,\"sz\":%u}\n", ok ? 1 : 0, (unsigned)icBytes);
     return;
   }
 
   if (strcmp(type, "icclr") == 0) {
     if (icFile) icFile.close();
     icReceiving = false;
+    icBytes = 0;
     if (spiffsReady && SPIFFS.exists("/icon.jpg")) SPIFFS.remove("/icon.jpg");
     saveIconFlag(false);
     homeStaticDrawn = false;
@@ -956,43 +974,57 @@ void processSerialLine(const String &line) {
   // ---- Per-App Logo JPEG Upload (/app0.jpg .. /app5.jpg, 44x44) ----
   if (strcmp(type, "alstart") == 0) {
     int i = doc["i"] | -1;
+    alBytes = 0;
+    alReceiving = false;
+    alIdx = -1;
     if (spiffsReady && i >= 0 && i < NUM_APPS) {
       if (alFile) alFile.close();
       char path[16];
       snprintf(path, sizeof(path), "/app%d.jpg", i);
+      if (SPIFFS.exists(path)) SPIFFS.remove(path);
       alFile = SPIFFS.open(path, FILE_WRITE);
       alReceiving = (bool)alFile;
-      alIdx = i;
+      if (alReceiving) alIdx = i;
     }
-    Serial.println("{\"t\":\"ack\",\"what\":\"alstart\"}");
+    Serial.printf("{\"t\":\"ack\",\"what\":\"alstart\",\"ok\":%d,\"i\":%d}\n", alReceiving ? 1 : 0, i);
     return;
   }
 
   if (strcmp(type, "alc") == 0) {
+    size_t n = 0;
     if (alReceiving && alFile) {
       const char* d = doc["d"] | "";
       uint8_t raw[360];
-      size_t n = b64Decode(d, raw, sizeof(raw));
-      if (n > 0) alFile.write(raw, n);
+      n = b64Decode(d, raw, sizeof(raw));
+      if (n > 0) alBytes += alFile.write(raw, n);
     }
+    Serial.printf("{\"t\":\"ack\",\"what\":\"alc\",\"n\":%u}\n", (unsigned)n);
     return;
   }
 
   if (strcmp(type, "alend") == 0) {
-    if (alFile) alFile.close();
+    if (alFile) { alFile.flush(); alFile.close(); }
     alReceiving = false;
-    if (calStep == 0 && curScreen == SCREEN_APPS && alIdx >= 0 && alIdx < NUM_APPS) {
-      drawAppTile(alIdx, false);
-    }
-    Serial.printf("{\"t\":\"ack\",\"what\":\"alend\",\"i\":%d}\n", alIdx);
+    int doneIdx = alIdx;
     alIdx = -1;
+    bool ok = (doneIdx >= 0 && doneIdx < NUM_APPS && alBytes > 0);
+    bool showNow = (doc["show"] | 0) != 0;
+    if (calStep == 0 && ok) {
+      if (showNow && curScreen != SCREEN_APPS) {
+        lastActivityMs = millis();
+        switchScreen(SCREEN_APPS);
+      } else if (curScreen == SCREEN_APPS) {
+        drawAppTile(doneIdx, false);
+      }
+    }
+    Serial.printf("{\"t\":\"ack\",\"what\":\"alend\",\"ok\":%d,\"i\":%d,\"sz\":%u}\n", ok ? 1 : 0, doneIdx, (unsigned)alBytes);
     return;
   }
 
   if (strcmp(type, "alclr") == 0) {
     int i = doc["i"] | -1;
     if (i >= 0 && i < NUM_APPS) {
-      if (alFile && alIdx == i) { alFile.close(); alReceiving = false; alIdx = -1; }
+      if (alFile && alIdx == i) { alFile.close(); alReceiving = false; alIdx = -1; alBytes = 0; }
       char path[16];
       snprintf(path, sizeof(path), "/app%d.jpg", i);
       if (spiffsReady && SPIFFS.exists(path)) SPIFFS.remove(path);
@@ -1083,7 +1115,7 @@ void setup() {
 
   lastActivityMs = millis();
   switchScreen(SCREEN_APPS);
-  Serial.println("{\"t\":\"ready\",\"fw\":\"AngyBirds-2.1\"}");
+  Serial.println("{\"t\":\"ready\",\"fw\":\"AngyBirds-2.2\"}");
 }
 
 void loop() {

@@ -956,6 +956,10 @@ def normalize_app_logo_png(raw_bytes: bytes) -> bytes:
     if not HAS_PIL or not raw_bytes:
         return b""
     with Image.open(io.BytesIO(raw_bytes)) as im:
+        try:
+            im.seek(0)
+        except Exception:
+            pass
         im = ImageOps.exif_transpose(im)
         rgba = im.convert("RGBA")
         alpha_bbox = rgba.getchannel("A").getbbox()
@@ -1002,7 +1006,7 @@ def render_app_logo_for_esp32(idx: int, tile_hex: str = "#5865F2", max_bytes: in
     data = b""
     for q in (88, 80, 72, 62):
         out = io.BytesIO()
-        final_im.save(out, format="JPEG", quality=q, optimize=True, progressive=False)
+        final_im.save(out, format="JPEG", quality=q, subsampling=2, optimize=False, progressive=False)
         data = out.getvalue()
         if len(data) <= max_bytes:
             break
@@ -1349,11 +1353,17 @@ class SerialBridge:
         self.lock = threading.Lock()
         self.connected = False
         self.port_name = ""
+        self.fw_version = ""
         self.esp_screen = 1
         self.esp_app = 0
         self.bg_busy = False
         self.user_disconnected = False
         self.running = True
+        self.transfer_lock = threading.Lock()
+        self._ack_lock = threading.Lock()
+        self._ack_event = threading.Event()
+        self._ack_expected = ""
+        self._ack_payload = None
         self.reader_thread = threading.Thread(target=self._read_loop, daemon=True)
         self.reader_thread.start()
 
@@ -1392,6 +1402,7 @@ class SerialBridge:
                 self.ser = None
             was = self.connected
             self.connected = False
+            self.fw_version = ""
             self._icon_pushed = False
         if was and manual:
             add_log("Đã ngắt kết nối cổng COM (sẵn sàng để nạp code trên Arduino IDE)", "warn")
@@ -1413,6 +1424,18 @@ class SerialBridge:
                 self.ser = None
                 add_log(f"Mất kết nối Serial: {e}", "err")
                 return False
+
+    def send_and_wait_ack(self, obj: dict, what: str, timeout: float = 1.5):
+        with self._ack_lock:
+            self._ack_expected = what
+            self._ack_payload = None
+            self._ack_event.clear()
+        if not self.send_json(obj):
+            return None
+        if self._ack_event.wait(timeout):
+            with self._ack_lock:
+                return self._ack_payload
+        return None
 
     def sync_home_only(self, cfg: dict):
         if not self.connected:
@@ -1444,47 +1467,48 @@ class SerialBridge:
     def sync_full_config(self, cfg: dict):
         if not self.connected:
             return False
-        self.bg_busy = True
-        try:
-            self.sync_home_only(cfg)
-            time.sleep(0.12)
-            for i, a in enumerate(cfg["apps"][:6]):
-                self.send_json({
-                    "t": "app",
-                    "i": i,
-                    "e": 1 if a.get("enabled") else 0,
-                    "n": str(a.get("name", ""))[:13],
-                    "ic": str(a.get("icon", "+"))[:3],
-                    "c": a.get("color", "#334155")
-                })
-                time.sleep(0.03)
-                for b_idx, b in enumerate(a.get("btns", [])[:6]):
+        with self.transfer_lock:
+            self.bg_busy = True
+            try:
+                self.sync_home_only(cfg)
+                time.sleep(0.15)
+                for i, a in enumerate(cfg["apps"][:6]):
                     self.send_json({
-                        "t": "btn",
-                        "a": i,
-                        "b": b_idx,
-                        "e": 1 if b.get("enabled") else 0,
-                        "tg": 1 if b.get("toggleable") else 0,
-                        "n": str(b.get("label", ""))[:13],
-                        "s": str(b.get("sub", ""))[:13],
-                        "c": b.get("color", "#1E293B")
+                        "t": "app",
+                        "i": i,
+                        "e": 1 if a.get("enabled") else 0,
+                        "n": str(a.get("name", ""))[:13],
+                        "ic": str(a.get("icon", "+"))[:3],
+                        "c": a.get("color", "#334155")
                     })
-                    time.sleep(0.02)
-            time.sleep(0.05)
-            self.send_json({"t": "save"})
-            add_log("Đã đồng bộ toàn bộ cấu hình (Home + 6 Apps + 36 nút) xuống ESP32 Flash!", "ok")
-        finally:
-            self.bg_busy = False
+                    time.sleep(0.03)
+                    for b_idx, b in enumerate(a.get("btns", [])[:6]):
+                        self.send_json({
+                            "t": "btn",
+                            "a": i,
+                            "b": b_idx,
+                            "e": 1 if b.get("enabled") else 0,
+                            "tg": 1 if b.get("toggleable") else 0,
+                            "n": str(b.get("label", ""))[:13],
+                            "s": str(b.get("sub", ""))[:13],
+                            "c": b.get("color", "#1E293B")
+                        })
+                        time.sleep(0.02)
+                time.sleep(0.06)
+                self.send_and_wait_ack({"t": "save"}, "save", timeout=1.5)
+                add_log("Đã đồng bộ toàn bộ cấu hình (Home + 6 Apps + 36 nút) xuống ESP32 Flash!", "ok")
+            finally:
+                self.bg_busy = False
         if os.path.isfile(ICON_CACHE_PATH) and cfg.get("home", {}).get("widgets", {}).get("cat", False):
             try:
                 with open(ICON_CACHE_PATH, "rb") as fp:
-                    self.push_custom_icon(fp.read())
+                    self.push_custom_icon(fp.read(), show=False)
             except Exception:
                 pass
         # Push per-app 44x44 JPEG logos to ESP32 SPIFFS
         for i, a in enumerate(cfg.get("apps", [])[:6]):
             if a.get("enabled") and has_app_logo(i):
-                self.push_app_logo(i, a.get("color", "#5865F2"))
+                self.push_app_logo(i, a.get("color", "#5865F2"), show=False)
         return True
 
     def push_wallpaper(self, jpeg_bytes: bytes):
@@ -1514,60 +1538,88 @@ class SerialBridge:
             add_log("🎨 Đã tắt đồng bộ hình nền PC — quay về Theme màu mặc định.", "info")
         return True
 
-    def push_custom_icon(self, jpeg_bytes: bytes):
+    def push_custom_icon(self, jpeg_bytes: bytes, show: bool = True):
         if not self.connected or not jpeg_bytes:
             return False
-        self.bg_busy = True
-        try:
-            self.send_json({"t": "icstart", "sz": len(jpeg_bytes)})
-            time.sleep(0.10)
-            chunk_size = 240
-            for i in range(0, len(jpeg_bytes), chunk_size):
-                chunk = jpeg_bytes[i:i + chunk_size]
-                b64 = base64.b64encode(chunk).decode("ascii")
-                if not self.send_json({"t": "icc", "d": b64}):
-                    return False
-                time.sleep(0.022)
-            time.sleep(0.08)
-            self.send_json({"t": "icend"})
-            add_log(f"🖼️ Đã lưu & hiển thị Icon tùy chỉnh ({round(len(jpeg_bytes)/1024, 1)} KB) lên ESP32!", "ok")
-            return True
-        finally:
-            self.bg_busy = False
+        with self.transfer_lock:
+            self.bg_busy = True
+            try:
+                ack_s = self.send_and_wait_ack({"t": "icstart", "sz": len(jpeg_bytes)}, "icstart", timeout=2.0)
+                if ack_s is None:
+                    time.sleep(0.25)
+                use_chunk_ack = ("2.2" in (self.fw_version or ""))
+                chunk_size = 180
+                for i in range(0, len(jpeg_bytes), chunk_size):
+                    chunk = jpeg_bytes[i:i + chunk_size]
+                    b64 = base64.b64encode(chunk).decode("ascii")
+                    if use_chunk_ack:
+                        ack_c = self.send_and_wait_ack({"t": "icc", "d": b64}, "icc", timeout=1.5)
+                        if ack_c is None:
+                            return False
+                    else:
+                        if not self.send_json({"t": "icc", "d": b64}):
+                            return False
+                        time.sleep(0.045)
+                ack_e = self.send_and_wait_ack({"t": "icend", "show": 1 if show else 0}, "icend", timeout=2.5)
+                sz_ack = ack_e.get("sz") if isinstance(ack_e, dict) else None
+                if sz_ack is not None:
+                    add_log(f"🖼️ ESP32 đã lưu & hiện Icon ({sz_ack}/{len(jpeg_bytes)} bytes)!", "ok" if sz_ack == len(jpeg_bytes) else "warn")
+                else:
+                    add_log(f"🖼️ Đã gửi Icon tùy chỉnh ({round(len(jpeg_bytes)/1024, 1)} KB) lên ESP32!", "ok")
+                return True
+            finally:
+                self.bg_busy = False
 
     def clear_custom_icon(self):
         if self.connected:
-            self.send_json({"t": "icclr"})
+            with self.transfer_lock:
+                self.send_and_wait_ack({"t": "icclr"}, "icclr", timeout=1.5)
             add_log("🗑️ Đã xóa Icon tùy chỉnh trên ESP32.", "info")
         return True
 
-    def push_app_logo(self, idx: int, tile_hex: str = "#5865F2"):
+    def push_app_logo(self, idx: int, tile_hex: str = "#5865F2", show: bool = False):
         if not self.connected or not (0 <= idx < 6):
+            return False
+        if self.fw_version and ("2.0" in self.fw_version):
+            add_log("⚠️ ESP32 đang chạy firmware cũ 2.0 (chưa hỗ trợ Logo App) — hãy nạp bản 2.2!", "warn")
             return False
         jpeg_bytes = render_app_logo_for_esp32(idx, tile_hex)
         if not jpeg_bytes:
             return False
-        self.bg_busy = True
-        try:
-            self.send_json({"t": "alstart", "i": idx, "sz": len(jpeg_bytes)})
-            time.sleep(0.08)
-            chunk_size = 240
-            for pos in range(0, len(jpeg_bytes), chunk_size):
-                chunk = jpeg_bytes[pos:pos + chunk_size]
-                b64 = base64.b64encode(chunk).decode("ascii")
-                if not self.send_json({"t": "alc", "d": b64}):
+        with self.transfer_lock:
+            self.bg_busy = True
+            try:
+                ack_s = self.send_and_wait_ack({"t": "alstart", "i": idx, "sz": len(jpeg_bytes)}, "alstart", timeout=2.0)
+                if ack_s is None:
+                    add_log(f"⚠️ ESP32 không phản hồi alstart cho App #{idx + 1} (kiểm tra đã nạp firmware 2.2 chưa)", "warn")
                     return False
-                time.sleep(0.020)
-            time.sleep(0.06)
-            self.send_json({"t": "alend"})
-            add_log(f"🎨 Đã gửi Logo App #{idx + 1} ({round(len(jpeg_bytes)/1024, 1)} KB) lên ESP32!", "ok")
-            return True
-        finally:
-            self.bg_busy = False
+                use_chunk_ack = ("2.2" in (self.fw_version or ""))
+                chunk_size = 180
+                for pos in range(0, len(jpeg_bytes), chunk_size):
+                    chunk = jpeg_bytes[pos:pos + chunk_size]
+                    b64 = base64.b64encode(chunk).decode("ascii")
+                    if use_chunk_ack:
+                        ack_c = self.send_and_wait_ack({"t": "alc", "d": b64}, "alc", timeout=1.5)
+                        if ack_c is None:
+                            return False
+                    else:
+                        if not self.send_json({"t": "alc", "d": b64}):
+                            return False
+                        time.sleep(0.045)
+                ack_e = self.send_and_wait_ack({"t": "alend", "show": 1 if show else 0}, "alend", timeout=2.5)
+                sz_ack = ack_e.get("sz") if isinstance(ack_e, dict) else None
+                if sz_ack is not None:
+                    add_log(f"🎨 ESP32 đã lưu Logo App #{idx + 1} ({sz_ack}/{len(jpeg_bytes)} bytes)!", "ok" if sz_ack == len(jpeg_bytes) else "warn")
+                else:
+                    add_log(f"🎨 Đã gửi Logo App #{idx + 1} ({round(len(jpeg_bytes)/1024, 1)} KB) lên ESP32!", "ok")
+                return True
+            finally:
+                self.bg_busy = False
 
     def clear_app_logo(self, idx: int):
         if self.connected and (0 <= idx < 6):
-            self.send_json({"t": "alclr", "i": idx})
+            with self.transfer_lock:
+                self.send_and_wait_ack({"t": "alclr", "i": idx}, "alclr", timeout=1.5)
             add_log(f"🗑️ Đã xóa Logo App #{idx + 1} trên ESP32.", "info")
         return True
 
@@ -1609,10 +1661,17 @@ class SerialBridge:
         elif t == "state":
             self.esp_screen = int(msg.get("sc", 1))
             self.esp_app = int(msg.get("app", 0))
+        elif t == "ack":
+            what = str(msg.get("what") or "")
+            with self._ack_lock:
+                if self._ack_expected and what == self._ack_expected:
+                    self._ack_payload = msg
+                    self._ack_event.set()
         elif t in ("ready", "pong"):
-            fw = msg.get("fw", "OK")
+            fw = str(msg.get("fw", "OK"))
+            self.fw_version = fw
             add_log(f"ESP32 phản hồi: {fw}", "ok")
-            if ("2.0" in str(fw) or "2.1" in str(fw)) and not getattr(self, "_icon_pushed", False):
+            if ("2.0" in fw or "2.1" in fw or "2.2" in fw) and not getattr(self, "_icon_pushed", False):
                 self._icon_pushed = True
                 def _push_assets():
                     time.sleep(0.4)
@@ -1622,13 +1681,13 @@ class SerialBridge:
                     if show_ic and os.path.isfile(ICON_CACHE_PATH):
                         try:
                             with open(ICON_CACHE_PATH, "rb") as fp:
-                                self.push_custom_icon(fp.read())
+                                self.push_custom_icon(fp.read(), show=False)
                         except Exception:
                             pass
-                    if "2.1" in str(fw):
+                    if "2.1" in fw or "2.2" in fw:
                         for i, en, col in apps_snap:
                             if en and has_app_logo(i):
-                                self.push_app_logo(i, col)
+                                self.push_app_logo(i, col, show=False)
                 threading.Thread(target=_push_assets, daemon=True).start()
         elif t == "calok":
             add_log(f"🎯 Đã lưu cân chỉnh cảm ứng: X({msg.get('x0')}..{msg.get('x1')}), Y({msg.get('y0')}..{msg.get('y1')})", "ok")
@@ -1772,6 +1831,10 @@ def api_icon_jpg():
 
 def smart_autocrop_and_downscale(im, target_w: int, target_h: int, bg_rgb=(30, 41, 59), max_bytes: int = 4500):
     """EXIF orient -> auto-trim transparent/solid borders -> center-crop to aspect -> Lanczos downscale + auto-size JPEG."""
+    try:
+        im.seek(0)
+    except Exception:
+        pass
     im = ImageOps.exif_transpose(im)
     orig_w, orig_h = im.size
 
@@ -1800,11 +1863,11 @@ def smart_autocrop_and_downscale(im, target_w: int, target_h: int, bg_rgb=(30, 4
     if orig_w > target_w * 2 or orig_h > target_h * 2:
         im = ImageEnhance.Sharpness(im).enhance(1.15)
 
-    # 4. Auto-downscale JPEG quality if needed to keep ESP32 transfer blazing fast
+    # 4. Standard baseline 4:2:0 JPEG (100% compatible with ESP32 TJpg_Decoder)
     data = b""
-    for q in (88, 80, 72, 62):
+    for q in (86, 78, 70, 60):
         out = io.BytesIO()
-        im.save(out, format="JPEG", quality=q, optimize=True, progressive=False)
+        im.save(out, format="JPEG", quality=q, subsampling=2, optimize=False, progressive=False)
         data = out.getvalue()
         if len(data) <= max_bytes:
             break
@@ -1819,19 +1882,22 @@ def api_icon_upload():
         return jsonify({"ok": False, "message": "Chưa chọn file ảnh!"})
     f = request.files["file"]
     try:
+        raw = f.read()
+        if not raw:
+            return jsonify({"ok": False, "message": "File ảnh trống!"})
         with config_lock:
-            th = int(config.get("home", {}).get("theme", 0))
+            th = int(config.get("home", {}).get("theme", 2))
         bg_rgb = [(236, 227, 212), (30, 41, 59), (33, 28, 50), (209, 250, 229)][th % 4]
-        with Image.open(f.stream) as im:
+        with Image.open(io.BytesIO(raw)) as im:
             data, (ow, oh) = smart_autocrop_and_downscale(im, 82, 66, bg_rgb=bg_rgb, max_bytes=4500)
         with open(ICON_CACHE_PATH, "wb") as fp:
             fp.write(data)
-        icon_version = int(time.time())
+        icon_version = int(time.time() * 1000)
         with config_lock:
             config["home"]["widgets"]["cat"] = True
             save_config(config)
         if bridge.connected:
-            threading.Thread(target=bridge.push_custom_icon, args=(data,), daemon=True).start()
+            threading.Thread(target=bridge.push_custom_icon, args=(data, True), daemon=True).start()
         kb = round(len(data) / 1024.0, 1)
         add_log(f"🖼️ Auto-crop & downscale Icon: {ow}×{oh} → 82×66 ({kb} KB)", "ok")
         return jsonify({"ok": True, "hasIcon": True, "iconVer": icon_version, "orig": f"{ow}×{oh}", "kb": kb})
@@ -1847,7 +1913,7 @@ def api_icon_clear():
             os.remove(ICON_CACHE_PATH)
         except Exception:
             pass
-    icon_version = int(time.time())
+    icon_version = int(time.time() * 1000)
     bridge.clear_custom_icon()
     return jsonify({"ok": True, "hasIcon": False, "iconVer": icon_version})
 
@@ -1876,14 +1942,14 @@ def api_app_logo_upload(idx: int):
         os.makedirs(APP_LOGOS_DIR, exist_ok=True)
         with open(get_app_logo_path(idx), "wb") as fp:
             fp.write(png_bytes)
-        app_logo_versions[idx] = int(time.time())
+        app_logo_versions[idx] = int(time.time() * 1000)
         with config_lock:
             config["apps"][idx]["logoCleared"] = False
             tile_col = config["apps"][idx].get("color", "#5865F2")
             aname = config["apps"][idx].get("name", f"Slot {idx + 1}")
             save_config(config)
         if bridge.connected:
-            threading.Thread(target=bridge.push_app_logo, args=(idx, tile_col), daemon=True).start()
+            threading.Thread(target=bridge.push_app_logo, args=(idx, tile_col, True), daemon=True).start()
         add_log(f"🖼️ Đã lưu Logo tùy chỉnh cho {aname}!", "ok")
         return jsonify({"ok": True, "hasLogo": True, "ver": app_logo_versions[idx]})
     except Exception as e:
@@ -1907,13 +1973,13 @@ def api_app_logo_auto(idx: int):
     os.makedirs(APP_LOGOS_DIR, exist_ok=True)
     with open(get_app_logo_path(idx), "wb") as fp:
         fp.write(png_bytes)
-    app_logo_versions[idx] = int(time.time())
+    app_logo_versions[idx] = int(time.time() * 1000)
     with config_lock:
         config["apps"][idx]["logoCleared"] = False
         tile_col = app_obj.get("color", "#5865F2")
         save_config(config)
     if bridge.connected:
-        threading.Thread(target=bridge.push_app_logo, args=(idx, tile_col), daemon=True).start()
+        threading.Thread(target=bridge.push_app_logo, args=(idx, tile_col, True), daemon=True).start()
     add_log(f"✨ Đã tự động trích xuất Logo từ Windows shortcut cho {app_obj.get('name', f'Slot {idx + 1}')}!", "ok")
     return jsonify({"ok": True, "hasLogo": True, "ver": app_logo_versions[idx]})
 
@@ -1927,7 +1993,7 @@ def api_app_logo_clear(idx: int):
             os.remove(lp)
         except Exception:
             pass
-    app_logo_versions[idx] = int(time.time())
+    app_logo_versions[idx] = int(time.time() * 1000)
     with config_lock:
         config["apps"][idx]["logoCleared"] = True
         save_config(config)
@@ -2063,6 +2129,7 @@ def api_status():
     return jsonify({
         "connected": bridge.connected,
         "port": bridge.port_name,
+        "fwVersion": bridge.fw_version,
         "espScreen": bridge.esp_screen,
         "espApp": bridge.esp_app,
         "stats": st,

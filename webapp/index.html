@@ -361,6 +361,8 @@
   </div>
 </header>
 
+<div id="fwBanner" style="display:none;max-width:1440px;margin:12px auto 0;padding:10px 16px;background:rgba(245,158,11,0.16);border:1px solid rgba(245,158,11,0.55);border-radius:10px;color:#fef3c7;font-size:13px;position:relative;z-index:2;"></div>
+
 <main>
   <!-- LEFT: LIVE 320x240 ESP32 PREVIEW -->
   <section class="card">
@@ -478,7 +480,6 @@
             </div>
           </div>
           <div class="app-launch-actions">
-            <input id="appLogoFileInput" type="file" accept="image/*,.ico" style="display:none;" onchange="uploadAppLogo(this)" />
             <button id="btnAutoLogo" class="btn-primary" onclick="autoFetchAppLogo(false)">✨ Tự lấy Logo</button>
             <button id="btnUploadLogo" class="btn-ghost" onclick="document.getElementById('appLogoFileInput').click()">🖼️ Thêm Logo</button>
             <button id="btnClearLogo" class="btn-ghost" onclick="clearAppLogo()">🗑️ Xóa</button>
@@ -540,7 +541,6 @@
           <small id="lblCustomIconSub" style="color:var(--muted);font-size:11px;">Chọn ảnh PNG/JPG/WebP bất kỳ để gắn vào góc phải (82×66px)</small>
         </div>
         <div style="display:flex;gap:8px;align-items:center;">
-          <input id="iconFileInput" type="file" accept="image/*" style="display:none;" onchange="uploadCustomIcon(this)" />
           <button id="btnAddIcon" class="btn-primary" onclick="document.getElementById('iconFileInput').click()">📁 Thêm Icon</button>
           <button id="btnClearIcon" class="btn-ghost" onclick="clearCustomIcon()">🗑️ Xóa Icon</button>
         </div>
@@ -557,6 +557,8 @@
 </main>
 
 <div id="toast" class="toast">Saved!</div>
+<input id="iconFileInput" type="file" accept="image/*,.ico" style="position:fixed;left:-9999px;opacity:0;" onchange="uploadCustomIcon(this)" />
+<input id="appLogoFileInput" type="file" accept="image/*,.ico" style="position:fixed;left:-9999px;opacity:0;" onchange="uploadAppLogo(this)" />
 
 <!-- STARTUP NOTICE & USER GUIDE MODAL -->
 <div id="welcomeModal" class="modal-backdrop">
@@ -738,7 +740,8 @@ const I18N = {
     toastWeOff: "🎨 Đã tắt đồng bộ nền Wallpaper Engine.",
     toastCal: "🎯 Chạm dấu + TRÊN-TRÁI, rồi chạm dấu + DƯỚI-PHẢI trên ESP32!",
     toastStartupOn: "🚀 Đã bật tự chạy ngầm cùng Windows!",
-    toastStartupOff: "Đã tắt tự khởi động cùng Windows."
+    toastStartupOff: "Đã tắt tự khởi động cùng Windows.",
+    fwOutdated: (fw) => `⚠️ <b>ESP32 đang chạy firmware cũ (${fw}):</b> Logo 6 App & xác nhận đổi ảnh cần nạp file <code>firmware/AngyBirds_Deck/AngyBirds_Deck.ino</code> (bản <b>AngyBirds-2.2</b>) <b>1 lần duy nhất</b> để hiển thị lên màn hình ESP32.`
   },
   en: {
     langBtn: "🇬🇧 EN",
@@ -876,7 +879,8 @@ const I18N = {
     toastWeOff: "🎨 Wallpaper Engine background sync disabled.",
     toastCal: "🎯 Tap TOP-LEFT + then BOTTOM-RIGHT + on ESP32 screen!",
     toastStartupOn: "🚀 Auto-Start with Windows enabled!",
-    toastStartupOff: "Auto-Start with Windows disabled."
+    toastStartupOff: "Auto-Start with Windows disabled.",
+    fwOutdated: (fw) => `⚠️ <b>ESP32 is running older firmware (${fw}):</b> App Logos & verified icon uploads require a <b>1-time flash</b> of <code>firmware/AngyBirds_Deck/AngyBirds_Deck.ino</code> (<b>AngyBirds-2.2</b>).`
   }
 };
 
@@ -982,6 +986,18 @@ let selectedApp = 0;
 let previewMode = 1;
 let connected = false;
 let currentPort = "";
+let espFwVersion = "";
+function updateFwBanner(fw) {
+  espFwVersion = fw || "";
+  const el = document.getElementById("fwBanner");
+  if (!el) return;
+  if (connected && espFwVersion && espFwVersion.includes("2.0")) {
+    el.innerHTML = T("fwOutdated", espFwVersion);
+    el.style.display = "block";
+  } else {
+    el.style.display = "none";
+  }
+}
 let bgVer = Date.now();
 let weMeta = { kind: "image", title: "" };
 let hasCustomIcon = false;
@@ -1055,6 +1071,7 @@ async function init() {
   if (typeof st.hasIcon === "boolean") { hasCustomIcon = st.hasIcon; iconVer = st.iconVer || iconVer; }
   if (Array.isArray(st.appLogos)) appLogos = st.appLogos;
   if (Array.isArray(st.appLogoVers)) appLogoVers = st.appLogoVers;
+  updateFwBanner(st.fwVersion || "");
   if (cfg.home.syncBg) applyWallpaperEngineBg(true, weMeta, bgVer);
   renderAll();
   setInterval(pollStatus, 1500);
@@ -1704,6 +1721,7 @@ async function pollStatus() {
     const data = await api("/api/status");
     liveStats = data.stats;
     setConnUI(data.connected, data.port);
+    updateFwBanner(data.fwVersion || "");
     if (typeof data.startup === "boolean") {
       document.getElementById("startupSwitch").checked = data.startup;
     }
