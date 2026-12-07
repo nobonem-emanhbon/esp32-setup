@@ -82,6 +82,7 @@
 5. **Cân chỉnh cảm ứng & Mic PC:** Bấm **`🎯 Cân cảm ứng`** (chạm 2 dấu `+` trên màn hình ESP32 để lưu vĩnh viễn vào Flash); kiểm tra tình trạng Mic Windows trực tiếp ở thanh **🎤 Mic PC**.
 6. **Công tắc tiện ích:**
    - **`🚀 Tự chạy ngầm cùng Windows`:** Bật để tự khởi động âm thầm mỗi khi mở máy.
+   - **`🌙 Tự tắt đèn màn hình khi PC tắt`:** Tự tắt đèn nền màn hình ESP32 sau 60s (tùy chỉnh được) khi PC tắt nguồn/ngủ — chạm màn hình hoặc mở lại PC là tự sáng lại ngay!
    - **`🌌 Đồng bộ Wallpaper Engine (only for strong computers)`:** Lấy hình nền động `Monitor0` của Wallpaper Engine làm nền kính mờ cho Web App *(chỉ khuyên dùng cho máy mạnh)*.
 
 #### 🇬🇧 English
@@ -101,6 +102,7 @@
 5. **Touch Calibration & PC Mic Monitor:** Click **`🎯 Calibrate`** (tap the 2 crosshairs on the ESP32 screen to save permanently to Flash) and check live Windows mic status/level under **🎤 PC Mic**.
 6. **Utility Switches:**
    - **`🚀 Auto-Start with Windows`:** Starts silently in the background on Windows boot.
+   - **`🌙 Auto-Sleep Screen when PC is Off`:** Automatically turns off the ESP32 LCD backlight after 60s (configurable) when the PC shuts down or sleeps — tap the screen or boot the PC to wake instantly!
    - **`🌌 Sync Wallpaper Engine (only for strong computers)`:** Mirrors active Wallpaper Engine `Monitor0` as a live glass Web App background *(not yet fully optimized — strong PCs only)*.
 
 ---

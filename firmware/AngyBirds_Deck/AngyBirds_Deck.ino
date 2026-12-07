@@ -100,6 +100,9 @@ int activeApp = 0;
 unsigned long lastActivityMs = 0;
 unsigned long lastTouchMs = 0;
 unsigned long lastSysRxMs = 0;
+bool autoSleepEnabled = true;
+uint16_t sleepSec = 60;       // Turn off backlight after 60s without PC/touch activity
+bool screenAsleep = false;
 bool homeStaticDrawn = false;
 bool spiffsReady = false;
 bool bgEnabled = false;
@@ -333,6 +336,9 @@ void loadConfigFromFlash() {
   }
   bgEnabled = prefs.getBool("bgon", false);
   iconEnabled = prefs.getBool("iconon", false);
+  autoSleepEnabled = prefs.getBool("asleep", true);
+  sleepSec = prefs.getUShort("ssec", 60);
+  if (sleepSec < 10) sleepSec = 10;
   prefs.end();
 }
 
@@ -348,6 +354,24 @@ void saveIconFlag(bool on) {
   prefs.begin("angydeck", false);
   prefs.putBool("iconon", on);
   prefs.end();
+}
+
+void saveAutoSleepToFlash() {
+  prefs.begin("angydeck", false);
+  prefs.putBool("asleep", autoSleepEnabled);
+  prefs.putUShort("ssec", sleepSec);
+  prefs.end();
+}
+
+void setBacklight(bool on) {
+  digitalWrite(TFT_BL, on ? HIGH : LOW);
+  screenAsleep = !on;
+}
+
+void wakeScreenIfAsleep() {
+  if (screenAsleep) {
+    setBacklight(true);
+  }
 }
 
 void drawCalCrosshair(int cx, int cy, const char* msg) {
@@ -757,7 +781,17 @@ void processSerialLine(const String &line) {
   const char* type = doc["t"] | "";
 
   if (strcmp(type, "ping") == 0) {
-    Serial.println("{\"t\":\"pong\",\"fw\":\"AngyBirds-2.2\"}");
+    lastSysRxMs = millis();
+    wakeScreenIfAsleep();
+    Serial.println("{\"t\":\"pong\",\"fw\":\"AngyBirds-2.3\"}");
+    return;
+  }
+
+  if (strcmp(type, "bl") == 0) {
+    bool on = (doc["on"] | 1) != 0;
+    if (on) lastActivityMs = millis();
+    setBacklight(on);
+    Serial.printf("{\"t\":\"ack\",\"what\":\"bl\",\"on\":%d}\n", on ? 1 : 0);
     return;
   }
 
@@ -780,6 +814,7 @@ void processSerialLine(const String &line) {
     if (strlen(dt) > 0) { strncpy(stats.dateStr, dt, 13); stats.dateStr[13] = '\0'; }
     stats.valid = true;
     lastSysRxMs = millis();
+    wakeScreenIfAsleep();
 
     if (curScreen == SCREEN_HOME) {
       drawHomeDynamic();
@@ -806,6 +841,17 @@ void processSerialLine(const String &line) {
       strncpy(homeCfg.title, doc["ti"] | "ANGY BIRDS", 15);
       homeCfg.title[15] = '\0';
     }
+    if (!doc["as"].isNull()) {
+      autoSleepEnabled = (doc["as"] | 1) != 0;
+      if (!autoSleepEnabled) wakeScreenIfAsleep();
+    }
+    if (!doc["ss"].isNull()) {
+      uint16_t s = doc["ss"] | 60;
+      sleepSec = (s < 10) ? 10 : s;
+    }
+    lastSysRxMs = millis();
+    wakeScreenIfAsleep();
+    saveAutoSleepToFlash();
     saveConfigToFlash();
     homeStaticDrawn = false;
     switchScreen(curScreen);
@@ -1039,6 +1085,12 @@ void processSerialLine(const String &line) {
 void handleTouch(int tx, int ty) {
   lastActivityMs = millis();
 
+  // First tap while screen backlight is asleep only wakes the screen cleanly
+  if (screenAsleep) {
+    setBacklight(true);
+    return;
+  }
+
   // Wake from Home Monitor -> Apps Grid
   if (curScreen == SCREEN_HOME) {
     switchScreen(SCREEN_APPS);
@@ -1114,8 +1166,9 @@ void setup() {
   ts.setRotation(homeCfg.rotation);
 
   lastActivityMs = millis();
+  lastSysRxMs = millis();
   switchScreen(SCREEN_APPS);
-  Serial.println("{\"t\":\"ready\",\"fw\":\"AngyBirds-2.2\"}");
+  Serial.println("{\"t\":\"ready\",\"fw\":\"AngyBirds-2.3\"}");
 }
 
 void loop() {
@@ -1187,6 +1240,14 @@ void loop() {
   if (calStep == 0 && curScreen != SCREEN_HOME && homeCfg.idleSec > 0) {
     if (millis() - lastActivityMs >= (unsigned long)homeCfg.idleSec * 1000UL) {
       switchScreen(SCREEN_HOME);
+    }
+  }
+
+  // 4. Auto-Sleep Backlight when PC is off / no telemetry & no touch for sleepSec (default 60s)
+  if (autoSleepEnabled && !screenAsleep && calStep == 0 && sleepSec > 0) {
+    unsigned long latest = (lastSysRxMs > lastActivityMs) ? lastSysRxMs : lastActivityMs;
+    if (millis() - latest >= (unsigned long)sleepSec * 1000UL) {
+      setBacklight(false);
     }
   }
 }

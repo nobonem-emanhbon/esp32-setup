@@ -109,6 +109,8 @@ DEFAULT_CONFIG = {
         "title": "ANGY BIRDS",
         "theme": 2,          # 0=Warm Cream, 1=Cyber Dark, 2=Midnight Neon (Default), 3=Matcha Mint
         "idleSec": 30,       # Auto return to Home Monitor after 30s idle
+        "autoSleep": True,   # Auto turn off ESP32 backlight when PC is off
+        "sleepSec": 60,      # Seconds without PC telemetry before turning off backlight
         "rotation": 1,       # 1 or 3
         "touchFlip": 0,      # 0=Normal, 1=FlipX, 2=FlipY, 3=FlipXY
         "syncBg": False,     # Sync background with PC Main Display wallpaper
@@ -1453,15 +1455,18 @@ class SerialBridge:
         )
         ok = self.send_json({
             "t": "home",
-            "th": int(h.get("theme", 0)),
+            "th": int(h.get("theme", 2)),
             "to": int(h.get("idleSec", 30)),
+            "as": 1 if h.get("autoSleep", True) else 0,
+            "ss": max(10, int(h.get("sleepSec", 60))),
             "ti": str(h.get("title", "ANGY BIRDS"))[:15],
             "rot": int(h.get("rotation", 1)),
             "tf": int(h.get("touchFlip", 0)),
             "m": mask
         })
         if ok:
-            add_log(f"🎨 Đã đồng bộ ngay Màn hình chính (Theme #{h.get('theme', 0)}, Idle {h.get('idleSec', 30)}s)", "ok")
+            as_txt = f"AutoSleep {int(h.get('sleepSec', 60))}s" if h.get("autoSleep", True) else "AutoSleep OFF"
+            add_log(f"🎨 Đã đồng bộ Màn hình chính (Theme #{h.get('theme', 2)}, Idle {h.get('idleSec', 30)}s, {as_txt})", "ok")
         return ok
 
     def sync_full_config(self, cfg: dict):
@@ -1547,7 +1552,7 @@ class SerialBridge:
                 ack_s = self.send_and_wait_ack({"t": "icstart", "sz": len(jpeg_bytes)}, "icstart", timeout=2.0)
                 if ack_s is None:
                     time.sleep(0.25)
-                use_chunk_ack = ("2.2" in (self.fw_version or ""))
+                use_chunk_ack = any(v in (self.fw_version or "") for v in ("2.2", "2.3"))
                 chunk_size = 180
                 for i in range(0, len(jpeg_bytes), chunk_size):
                     chunk = jpeg_bytes[i:i + chunk_size]
@@ -1593,7 +1598,7 @@ class SerialBridge:
                 if ack_s is None:
                     add_log(f"⚠️ ESP32 không phản hồi alstart cho App #{idx + 1} (kiểm tra đã nạp firmware 2.2 chưa)", "warn")
                     return False
-                use_chunk_ack = ("2.2" in (self.fw_version or ""))
+                use_chunk_ack = any(v in (self.fw_version or "") for v in ("2.2", "2.3"))
                 chunk_size = 180
                 for pos in range(0, len(jpeg_bytes), chunk_size):
                     chunk = jpeg_bytes[pos:pos + chunk_size]
@@ -1671,7 +1676,7 @@ class SerialBridge:
             fw = str(msg.get("fw", "OK"))
             self.fw_version = fw
             add_log(f"ESP32 phản hồi: {fw}", "ok")
-            if ("2.0" in fw or "2.1" in fw or "2.2" in fw) and not getattr(self, "_icon_pushed", False):
+            if any(v in fw for v in ("2.0", "2.1", "2.2", "2.3")) and not getattr(self, "_icon_pushed", False):
                 self._icon_pushed = True
                 def _push_assets():
                     time.sleep(0.4)
@@ -1684,7 +1689,7 @@ class SerialBridge:
                                 self.push_custom_icon(fp.read(), show=False)
                         except Exception:
                             pass
-                    if "2.1" in fw or "2.2" in fw:
+                    if any(v in fw for v in ("2.1", "2.2", "2.3")):
                         for i, en, col in apps_snap:
                             if en and has_app_logo(i):
                                 self.push_app_logo(i, col, show=False)

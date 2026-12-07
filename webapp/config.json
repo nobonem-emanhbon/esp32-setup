@@ -393,8 +393,10 @@
   ],
   "baud": 115200,
   "home": {
+    "autoSleep": true,
     "idleSec": 30,
     "rotation": 1,
+    "sleepSec": 60,
     "theme": 2,
     "title": "ANGY BIRDS",
     "touchFlip": 0,

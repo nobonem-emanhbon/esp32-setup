@@ -404,6 +404,17 @@
       </label>
     </div>
 
+    <div class="switch-row">
+      <div>
+        <div id="lblAutoSleepTitle" style="font-size:13px;font-weight:700;">🌙 Tự tắt đèn màn hình khi PC tắt</div>
+        <small id="lblAutoSleepSub" style="color:var(--muted);font-size:11px;">Tự tắt đèn nền ESP32 sau 60s khi PC tắt nguồn — chạm hoặc mở PC tự sáng lại</small>
+      </div>
+      <label class="switch">
+        <input id="autoSleepSwitch" type="checkbox" onchange="toggleAutoSleep(this.checked)" />
+        <span class="slider"></span>
+      </label>
+    </div>
+
     <div id="micCard" class="hint" style="margin-top:12px;display:flex;flex-direction:column;gap:6px;">
       <div style="display:flex;justify-content:space-between;align-items:center;">
         <b id="micStatusText">🎤 Kiểm tra Mic PC: Đang đọc...</b>
@@ -499,6 +510,10 @@
         <div class="field">
           <label id="lblIdleSec">Tự về Màn hình chính sau (giây không chạm)</label>
           <input id="homeIdleSec" type="number" min="0" max="600" oninput="updateHomeField('idleSec', Number(this.value))" />
+        </div>
+        <div class="field">
+          <label id="lblSleepSec">Tự tắt đèn nền ESP32 khi PC tắt sau (giây)</label>
+          <input id="homeSleepSec" type="number" min="10" max="3600" oninput="updateHomeField('sleepSec', Math.max(10, Number(this.value) || 60))" />
         </div>
         <div class="field">
           <label id="lblTheme">Giao diện màu ESP32 (Theme)</label>
@@ -650,6 +665,11 @@ const I18N = {
     mCloseBtn: "✅ Đã hiểu, bắt đầu sử dụng",
     startupTitle: "🚀 Tự chạy ngầm cùng Windows",
     startupSub: "Ẩn cửa sổ đen, tự kết nối lại khi cắm ESP32 (<0.3% CPU)",
+    autoSleepTitle: "🌙 Tự tắt đèn màn hình khi PC tắt",
+    autoSleepSub: (s) => `Tự tắt đèn nền ESP32 sau ${s}s khi PC tắt nguồn — chạm hoặc mở PC tự sáng lại`,
+    sleepSecLbl: "Tự tắt đèn nền ESP32 khi PC tắt sau (giây)",
+    toastAutoSleepOn: (s) => `🌙 Đã bật tự tắt đèn màn hình ESP32 khi PC tắt (sau ${s}s)!`,
+    toastAutoSleepOff: "☀️ Đã tắt chế độ tự tắt đèn màn hình ESP32.",
     micNone: "🎤 Mic PC: Không tìm thấy micro!",
     micMuted: (v) => `🔇 Mic PC: ĐANG BỊ MUTE TRONG WINDOWS (${v}%)`,
     micMutedSub: "Windows/Lenovo đang tắt mic toàn hệ thống — bấm nút bên phải để bật lại!",
@@ -789,6 +809,11 @@ const I18N = {
     mCloseBtn: "✅ Got it, let's go",
     startupTitle: "🚀 Auto-Start with Windows",
     startupSub: "Silent background mode, auto-reconnect ESP32 (<0.3% CPU)",
+    autoSleepTitle: "🌙 Auto-Sleep Screen when PC is Off",
+    autoSleepSub: (s) => `Turns off ESP32 backlight after ${s}s with no PC signal — tap or boot PC to wake`,
+    sleepSecLbl: "Auto-sleep ESP32 backlight after (seconds without PC)",
+    toastAutoSleepOn: (s) => `🌙 Enabled ESP32 auto-sleep backlight (after ${s}s)!`,
+    toastAutoSleepOff: "☀️ Disabled ESP32 auto-sleep backlight.",
     micNone: "🎤 PC Mic: No microphone detected!",
     micMuted: (v) => `🔇 PC Mic: MUTED IN WINDOWS (${v}%)`,
     micMutedSub: "Windows/Lenovo muted system mic — click button on the right to unmute!",
@@ -926,6 +951,9 @@ function applyLang() {
   set("mCloseBtn", T("mCloseBtn"));
   set("lblStartupTitle", T("startupTitle"));
   set("lblStartupSub", T("startupSub"));
+  set("lblAutoSleepTitle", T("autoSleepTitle"));
+  set("lblAutoSleepSub", T("autoSleepSub", (cfg && cfg.home && cfg.home.sleepSec) || 60));
+  set("lblSleepSec", T("sleepSecLbl"));
   set("btnUnmuteMic", T("unmuteBtn"));
   setHtml("arduinoTip", T("arduinoTip"));
   set("tabBtnApps", T("tabApps"));
@@ -1177,6 +1205,15 @@ async function toggleStartup(enabled) {
   toast(res.startup ? T("toastStartupOn") : T("toastStartupOff"));
 }
 
+async function toggleAutoSleep(enabled) {
+  cfg.home.autoSleep = enabled;
+  if (!cfg.home.sleepSec) cfg.home.sleepSec = 60;
+  document.getElementById("autoSleepSwitch").checked = enabled;
+  document.getElementById("lblAutoSleepSub").textContent = T("autoSleepSub", cfg.home.sleepSec);
+  await api("/api/home", "POST", cfg.home);
+  toast(enabled ? T("toastAutoSleepOn", cfg.home.sleepSec) : T("toastAutoSleepOff"));
+}
+
 async function quitApp() {
   if (!confirm(T("quitConfirm"))) return;
   try { await api("/api/quit", "POST"); } catch (e) {}
@@ -1243,6 +1280,9 @@ function scheduleHomeSync() {
 
 function updateHomeField(k, v) {
   cfg.home[k] = v;
+  if (k === "sleepSec") {
+    document.getElementById("lblAutoSleepSub").textContent = T("autoSleepSub", v || 60);
+  }
   renderPreview();
   scheduleHomeSync();
 }
@@ -1559,6 +1599,9 @@ function renderAppEditor() {
 
 function renderHomeEditor() {
   document.getElementById("homeIdleSec").value = cfg.home.idleSec;
+  document.getElementById("homeSleepSec").value = cfg.home.sleepSec || 60;
+  document.getElementById("autoSleepSwitch").checked = (cfg.home.autoSleep !== false);
+  document.getElementById("lblAutoSleepSub").textContent = T("autoSleepSub", cfg.home.sleepSec || 60);
   document.getElementById("homeTheme").value = cfg.home.theme;
   document.getElementById("homeTitle").value = cfg.home.title;
   document.getElementById("homeRot").value = cfg.home.rotation;
