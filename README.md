@@ -1,4 +1,4 @@
-# Ảngy Birds — ESP32 2.8" Smart Stream Deck & PC System Monitor
+# <img src="logo.png" alt="Ảngy Birds Logo" width="38" align="absmiddle" /> Ảngy Birds — ESP32 2.8" Smart Stream Deck & PC System Monitor
 
 > **"Pro-level shortcuts, student-level budget."**  
 > *Phím tắt chuyên nghiệp, chi phí sinh viên — Mã nguồn mở (Open-Source Hardware & Software).*

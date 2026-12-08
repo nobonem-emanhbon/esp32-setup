@@ -1831,6 +1831,17 @@ bridge = SerialBridge()
 def index():
     return send_from_directory(RESOURCE_DIR, "index.html")
 
+@app.route("/logo.png")
+def brand_logo():
+    return send_from_directory(RESOURCE_DIR, "logo.png")
+
+@app.route("/favicon.ico")
+def brand_favicon():
+    ico_path = os.path.join(RESOURCE_DIR, "logo.ico")
+    if os.path.isfile(ico_path):
+        return send_from_directory(RESOURCE_DIR, "logo.ico", mimetype="image/x-icon")
+    return send_from_directory(RESOURCE_DIR, "logo.png", mimetype="image/png")
+
 @app.route("/api/ports")
 def api_ports():
     ports = [{"device": p.device, "desc": p.description} for p in serial.tools.list_ports.comports()]

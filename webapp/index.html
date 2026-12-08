@@ -4,6 +4,8 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Ảngy Birds — ESP32 Stream Deck Studio</title>
+<link rel="icon" type="image/x-icon" href="/favicon.ico" />
+<link rel="icon" type="image/png" href="/logo.png" />
 <style>
   :root {
     --bg: #0e0b18;
@@ -90,10 +92,13 @@
   }
   .brand { display: flex; align-items: center; gap: 12px; }
   .logo {
-    width: 38px; height: 38px; border-radius: 10px;
-    background: linear-gradient(135deg, #f43f5e, #f59e0b);
-    display: grid; place-items: center; font-weight: 800; font-size: 18px; color: #fff;
+    width: 40px; height: 40px; border-radius: 11px;
+    background: linear-gradient(135deg, #241845, #140f26);
+    border: 1px solid rgba(168, 85, 247, 0.65);
+    box-shadow: 0 0 14px rgba(168, 85, 247, 0.28);
+    display: grid; place-items: center; overflow: hidden; padding: 4px;
   }
+  .logo img { width: 100%; height: 100%; object-fit: contain; display: block; }
   .brand h1 { margin: 0; font-size: 18px; letter-spacing: 0.3px; }
   .brand small { color: var(--muted); font-size: 12px; }
 
@@ -342,7 +347,7 @@
 
 <header>
   <div class="brand">
-    <div class="logo">AB</div>
+    <div class="logo"><img src="/logo.png" alt="Ảngy Birds Logo" /></div>
     <div>
       <h1>Ảngy Birds — ESP32 Stream Deck Studio</h1>
       <small id="subTitle">Tùy chỉnh 6 ứng dụng × 6 phím tắt &amp; Màn hình chính System Monitor (30s)</small>

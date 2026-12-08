@@ -74,7 +74,7 @@ File: `firmware/AngyBirds_Deck/AngyBirds_Deck.ino` (pre-compiled binaries in `fi
   *(Requires `esp32:esp32@2.0.17` + `TFT_eSPI@2.5.43` with `User_Setup.h` copied from `firmware/TFT_eSPI_User_Setup.h`, `XPT2046_Touchscreen@1.4`, `ArduinoJson@7.4.3`, `TJpg_Decoder@1.1.0`. Current `AngyBirds-2.4` build: `1,072,489 bytes` = `81%` of default 1.3MB Flash partition, `271 KB` free DRAM.)*
 - **Rebuild Standalone `.exe` (PyInstaller):**
   ```powershell
-  python -m PyInstaller --noconfirm --onefile --noconsole --name "AngyBirds_Studio" --distpath "<repo>" --add-data "<repo>\webapp\index.html;." --add-data "<repo>\webapp\default_logos;default_logos" --hidden-import "comtypes.stream" --hidden-import "pycaw.pycaw" --hidden-import "serial.tools.list_ports" "<repo>\webapp\server.py"
+  python -m PyInstaller --noconfirm --onefile --noconsole --name "AngyBirds_Studio" --icon "<repo>\webapp\logo.ico" --distpath "<repo>" --add-data "<repo>\webapp\index.html;." --add-data "<repo>\webapp\logo.png;." --add-data "<repo>\webapp\logo.ico;." --add-data "<repo>\webapp\default_logos;default_logos" --hidden-import "comtypes.stream" --hidden-import "pycaw.pycaw" --hidden-import "serial.tools.list_ports" "<repo>\webapp\server.py"
   ```
 - **Important Windows Agent Note:** Always stop any `AngyBirds_Studio.exe` launched from an agent terminal after smoke-testing, so the user launches it directly from Desktop in their interactive desktop session (`WinSta0\Default` where `EnumWindows`/`SendInput` work).
 

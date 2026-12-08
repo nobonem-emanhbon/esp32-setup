@@ -4,6 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Ảngy Birds — ESP32 Smart Stream Deck</title>
+<link rel="icon" type="image/png" href="logo.png" />
 <style>
   :root { --bg: #0e0b18; --panel: #171226; --border: #3d2c63; --text: #faf5ff; --muted: #b8a5db; --accent: #a855f7; }
   * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
@@ -14,10 +15,13 @@
   }
   .brand { display: flex; align-items: center; gap: 12px; font-weight: 800; font-size: 20px; }
   .logo {
-    width: 40px; height: 40px; border-radius: 10px;
-    background: linear-gradient(135deg, #f43f5e, #f59e0b);
-    display: grid; place-items: center; color: #fff; font-weight: 900;
+    width: 42px; height: 42px; border-radius: 11px;
+    background: linear-gradient(135deg, #241845, #140f26);
+    border: 1px solid rgba(168, 85, 247, 0.65);
+    box-shadow: 0 0 14px rgba(168, 85, 247, 0.28);
+    display: grid; place-items: center; overflow: hidden; padding: 4px;
   }
+  .logo img { width: 100%; height: 100%; object-fit: contain; display: block; }
   .nav-actions { display: flex; gap: 10px; align-items: center; }
   .btn {
     display: inline-flex; align-items: center; gap: 8px; text-decoration: none;
@@ -58,7 +62,7 @@
 </head>
 <body>
 <nav>
-  <div class="brand"><div class="logo">AB</div><span>Ảngy Birds</span></div>
+  <div class="brand"><div class="logo"><img src="logo.png" alt="Ảngy Birds Logo" /></div><span>Ảngy Birds</span></div>
   <div class="nav-actions">
     <button id="langBtn" class="btn" onclick="toggleLang()">🇻🇳 VI / EN</button>
     <a class="btn" href="https://github.com/nobonem-emanhbon/esp32-setup" target="_blank">GitHub Repo</a>
